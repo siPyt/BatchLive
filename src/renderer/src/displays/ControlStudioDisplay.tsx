@@ -1,3 +1,5 @@
+import { SfcEditor } from './SfcDisplay'
+import { equipmentCharts } from '../utils/equipmentCharts'
 import { PALETTE, type PaletteItem } from '../engine/controlPalette'
 import { useDatabaseClient } from '../components/useDatabaseClient'
 import { useEffect, useMemo, useState } from 'react'
@@ -72,7 +74,7 @@ export function ControlStudioDisplay(): JSX.Element {
   if (!m) {
     return (
       <div className="display studio">
-        <div className="exp-empty">Open a module from DeltaV Explorer or a graphic, or create a new algorithm.
+        <div className="exp-empty">Open a module from DeltaV Explorer or a graphic, or create a new algorithm. <EquipmentPicker />
           {' '}<button className="tbtn" onClick={() => setShowNew(true)}>New...</button>
         </div>
         {showNew && <NewControlModuleDialog initialArea={areas[0] ?? ''} onClose={() => setShowNew(false)} />}
@@ -157,13 +159,29 @@ export function ControlStudioDisplay(): JSX.Element {
   )
 }
 
+function EquipmentPicker({ current = '' }: { current?: string }): JSX.Element {
+  const equipment = useStore(s => s.equipment)
+  const open = useUi(s => s.openStudio)
+  return <select className="em-select" aria-label="Open equipment module" value={current}
+    onChange={e => { if (e.target.value) open(e.target.value, 'equipment') }}>
+    {!current && <option value="">Open equipment module...</option>}
+    {Object.values(equipment).map(item =>
+      <option key={item.tag} value={item.tag}>{item.tag} · {item.description}</option>)}
+  </select>
+}
+
 // BatchLive equipment instances group live control modules and configured charts.
 function EquipmentStudio({ equipment: em }: { equipment: EquipmentModule }): JSX.Element {
   const modules = useStore(s => s.modules)
   const sfcs = useStore(s => s.sfcs)
   const lifecycles = useStore(s => s.sfcLifecycle)
   const members = strategyMembers(modules, sfcs, lifecycles).filter(m => m.area === em.area && m.parentEm === em.tag)
+  const charts = equipmentCharts(em.tag, members, sfcs, lifecycles)
+  const [chartName, showChart] = useState<string | null>(null)
+  const chart = charts.find(c => c.name === chartName)
+  const [diagram, setDiagram] = useState(true)
   const [picked, setPicked] = useState(() => useUi.getState().studioMember)
+  const choose = (key: string): void => { showChart(null); setPicked(key) }
   const selected = members.find(m => m.key === picked) ?? members[0]
   const control = selected?.menu === 'module' ? modules[selected.name] : undefined
   const [showNew, setShowNew] = useState(false)
@@ -195,8 +213,8 @@ function EquipmentStudio({ equipment: em }: { equipment: EquipmentModule }): JSX
           <div className="studio-tree">
             <div className="studio-tree-root"><ModuleIcon kind="equipment" /> {em.tag}</div>
             {members.map(member => <button key={member.key} type="button"
-              className={'studio-tree-node studio-block-select' + (member === selected ? ' active' : '')}
-              aria-pressed={member === selected} onClick={() => setPicked(member.key)}
+              className={'studio-tree-node studio-block-select' + (!chart && member === selected ? ' active' : '')}
+              aria-pressed={!chart && member === selected} onClick={() => choose(member.key)}
               onDoubleClick={() => open(member)} onKeyDown={e => { if (e.key === 'Enter') open(member) }}>
               <ModuleIcon kind="control" /> {member.name}
             </button>)}
@@ -206,8 +224,11 @@ function EquipmentStudio({ equipment: em }: { equipment: EquipmentModule }): JSX
         <PaneResizer axis="x" sign={1} value={hierWidth} min={140} max={520} onChange={setHierWidth} label="Resize hierarchy panel" />
       </>}
       <div className="studio-center">
-        <div className="studio-em-members" aria-label={em.tag + ' module blocks'}>
+        <div className="studio-em-members em-editor" aria-label={em.tag + ' module blocks'}>
           <div className="dvx-actions">
+            <EquipmentPicker current={em.tag} />
+            <button className="tbtn sm" aria-pressed={!chart && diagram} onClick={() => { showChart(null); setDiagram(true) }}>Diagram</button>
+            <button className="tbtn sm" aria-pressed={!chart && !diagram} onClick={() => { showChart(null); setDiagram(false) }}>Details</button>
             <button className="tbtn sm" onClick={() => setShowNew(true)}>New Control Module…</button>
             <button className="tbtn sm" disabled={!selected} onClick={() => open(selected)}>
               {selected?.menu === 'sfc' ? 'Open SFC' : 'Open Module'}
@@ -215,18 +236,34 @@ function EquipmentStudio({ equipment: em }: { equipment: EquipmentModule }): JSX
             <button className="tbtn sm" disabled={!control}
               onClick={() => control && useUi.getState().openFaceplate(control.tag)}>Open Faceplate</button>
           </div>
-          <div style={{ zoom }}>
+          {!!charts.length && <div className="em-tabs" aria-label="Related sequential function charts">
+            <span>Related SFCs</span>
+            {charts.map(c => {
+              const runtime = sfcs[c.name]
+              const step = runtime.steps[runtime.active]
+              return <button type="button" key={c.name} data-equipment-chart={c.name}
+                aria-pressed={c === chart} title={'Open ' + c.name + ' in Control Studio'} onClick={() => showChart(c.name)}>
+                <b>{c.name}</b> · <span className={runtime.status === 'RUNNING' ? 'em-run' : ''}>
+                  {runtime.status}{step && (runtime.status === 'RUNNING' || runtime.status === 'HELD') ? ' · ' + step.name : ''}
+                </span>
+              </button>
+            })}
+          </div>}
+          {chart ? <div className="sfc-detail" style={{ zoom }}><SfcEditor key={chart.name} sfc={chart} embedded /></div> :
+          <div className={diagram && members.length ? 'em-overview' : undefined} style={{ zoom }}>
+            {diagram && !!members.length && <h3>{em.tag} · {em.description}</h3>}
             <ContentsList empty="No modules assigned. Use New Control Module to add one."
               rows={members.map(member => ({
                 ...member, icon: <ModuleIcon kind="control" size={16} />, selected: selected === member,
-                data: { 'data-member': member.key }, onClick: () => setPicked(member.key), onOpen: () => open(member)
+                data: { 'data-member': member.key, title: member.type + ' · Double-click to open' }, onClick: () => choose(member.key), onOpen: () => open(member)
               }))}
               extraColumn={{ title: 'Status', value: row => {
                 const status = members.find(m => m.key === row.key)?.status
                 return <span style={{ color: status?.color }}>{status?.text}</span>
               } }} />
-          </div>
+          </div>}
         </div>
+        {!chart && <>
         <PaneResizer axis="y" sign={-1} value={bottomHeight} min={96} max={600}
           onChange={setBottomHeight} label="Resize parameter and alarm panel" />
         <div className="studio-bottom" style={{ height: bottomHeight }}>
@@ -243,7 +280,7 @@ function EquipmentStudio({ equipment: em }: { equipment: EquipmentModule }): JSX
             </table>
           </div> : control ? <AlarmView module={control} /> :
             <div className="exp-empty">Select a control module to inspect its alarms.</div>}
-        </div>
+        </div></>}
       </div>
       {panes.palette && <>
         <PaneResizer axis="x" sign={-1} value={paletteWidth} min={140} max={420}

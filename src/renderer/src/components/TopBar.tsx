@@ -180,6 +180,7 @@ export function TopBar(): JSX.Element {
         items={[
           { label: 'Save Project', onClick: () => void projectMenu('save') },
           { label: 'Restore Saved Project...', onClick: () => void projectMenu('restore') },
+          { label: 'Restore Previous Save...', onClick: () => void projectMenu('previous') },
           { label: '＋ New Blank Project', onClick: () => startNewProject('blank') },
           { label: '🏭 New GMP Pharma Factory', onClick: () => startNewProject('pharma') }
         ]}

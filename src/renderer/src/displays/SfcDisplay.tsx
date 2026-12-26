@@ -103,7 +103,7 @@ export function SfcDisplay(): JSX.Element {
   )
 }
 
-function SfcEditor({ sfc }: { sfc: SfcDef }): JSX.Element {
+export function SfcEditor({ sfc, embedded = false }: { sfc: SfcDef; embedded?: boolean }): JSX.Element {
   const lifecycle = useStore(s => s.sfcLifecycle[sfc.name])
   const runtimeStatus = useStore(s => s.sfcs[sfc.name]?.status)
   const modules = useStore((s) => s.modules)
@@ -167,20 +167,23 @@ function SfcEditor({ sfc }: { sfc: SfcDef }): JSX.Element {
             ABORT
           </button>
         </div>
-        <button className="tbtn sm danger" onClick={() => deleteSfc(sfc.name)}>
+        {!embedded && <button className="tbtn sm danger" onClick={() => deleteSfc(sfc.name)}>
           Delete
-        </button>
+        </button>}
       </div>
-      <SfcLifecycleControls name={sfc.name} />
-      <SfcParameterControls name={sfc.name} />
-      <SfcBlockAlarmControls name={sfc.name} />
+      <details open={!embedded} className="sfc-edit-tools">
+        <summary>Configuration and graph tools</summary>
+        <SfcLifecycleControls name={sfc.name} />
+        <SfcParameterControls name={sfc.name} />
+        <SfcBlockAlarmControls name={sfc.name} />
+        {editable && <SfcGraphPalette steps={sfc.steps} selected={selected} onChange={update} onSelect={setSelected} />}
+      </details>
       {check && check.steps === sfc.steps && <div role={check.error ? 'alert' : 'status'} className="traditional-note">
         {check.error ? `Check failed: ${check.error}` : 'Check passed for supported actions, conditions, routes and synchronized parallel legs.'}
         {' '}This validates configured Named Set/Boolean and supported block/alarm references, route targets and joins,
         not arbitrary expressions or controller downloads.
       </div>}
 
-      {editable && <SfcGraphPalette steps={sfc.steps} selected={selected} onChange={update} onSelect={setSelected} />}
       <div className="sfc-canvas-wrap">
         {sfc.steps.length === 0 ? (
           <div className="exp-empty">No steps. Add the first step below.</div>
@@ -284,7 +287,7 @@ function SfcChart({ sfc, selected, onSelect, onContext, onProperties }: {
   return (
     <>
     <label className="sfc-label-toggle"><input type="checkbox" checked={showExpr} onChange={e => setShowExpr(e.target.checked)} /> Show transition expressions (default shows names, as in Control Studio)</label>
-    <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} className="sfc-svg">
+    <svg width="100%" height={height} style={{ flexShrink: 0, minWidth: width }} viewBox={`0 0 ${width} ${height}`} className="sfc-svg">
       {sfc.steps.map((step, i) => {
         const pos = layout.nodes[step.id] ?? { row: i, col: 0, reachable: true }
         const y = rowY(pos.row)

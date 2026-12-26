@@ -110,6 +110,18 @@ test('download an EM with a two-stage child and respect CAS ownership from both 
   buildUnit(true)
   const tag = Object.keys(useEm.getState().instances)[0]
   assert.equal(done(em.setCommand(tag, 'Start')), 1)
+  done(em.setCommand(tag, 'Stop'))
+  const readParam = key => engine('emStore').emParamValue(useEm.getState().deployed[tag], useEm.getState().runtime[tag], key)
+  assert.equal(readParam('A_TARGET'), 1)
+  assert.equal(readParam('A_CMD_CHANGED'), true)
+  done(em.restart(tag, 'A_RESTART'))
+  assert.equal(readParam('A_CMD_CHANGED'), false)
+  assert.equal(readParam('A_TARGET'), 1)
+  done(em.restart(tag, 'A_RESTART_REQ'))
+  assert.equal(readParam('A_CMD_CHANGED'), true)
+  done(em.setAbortOnNew(tag, true))
+  done(em.setCommand(tag, 'Stop'))
+  assert.equal(readParam('A_TARGET'), 2)
   const valve = Object.keys(useEm.getState().cmInstances)[0]
   const read = () => useStore.getState().modules[valve]
   done(b.setTwoStage(valve, 'BULK'))
@@ -259,11 +271,18 @@ test('state EM confirms its mode before requesting BULK and waits for physical f
   const tag = Object.keys(useEm.getState().instances)[0]
   const device = Object.keys(useEm.getState().cmInstances)[0]
   done(em.setCommand(tag, 1))
+  const seq = () => engine('emStore').emParamValue(useEm.getState().deployed[tag], useEm.getState().runtime[tag], 'A_CUR_SEQ_NO')
+  assert.equal(seq(), 1)
+  assert.equal(useBatch.getState().dc[device].mode, 'CAS')
+  done(b.setDeviceMode(device, 'AUTO'))
+  done(em.restart(tag, 'A_RESTART_SEQ'))
   assert.equal(useBatch.getState().dc[device].mode, 'CAS')
   assert.equal(useStore.getState().modules[device].commandedOpen, false)
   advance(1)
+  assert.equal(seq(), 2)
   assert.equal(useStore.getState().modules[device].bulk, true)
   advance(90)
+  assert.equal(seq(), -1)
   assert.equal(useEm.getState().runtime[tag].pv, 1, useEm.getState().runtime[tag].error)
 })
 
@@ -291,4 +310,60 @@ test('capacity of a shared resource holds a competing phase until release', () =
   assert.equal(acquireBlock('LINE', 'LINE_B/TRANSFER', deployed, owners), null)
   owners[2] = []
   assert.equal(acquireBlock('LINE', 'LINE_A/FILL', deployed, owners), null)
+})
+
+test('a virtual PLC mapping must be downloaded and fresh for IO_IN to read good quality', () => {
+  const { useVirtualIo, readVirtualInput } = engine('virtualIo')
+  const io = useVirtualIo.getState()
+  const ai = done(lib.createClassFromTemplate('ANALOG', 'General'))
+  const tag = done(lib.createInstance(ai, useStore.getState().areas[0]))
+  done(lib.assignModule(tag, 'CTLR-01'))
+  done(lib.setOverride(tag, 'AI1/IO_IN', 'FEED/R1'))
+  done(lib.downloadModule(tag))
+  assert.ok(io.map('CTLR-01', 'FEED/R101', 'LEVEL[1]'))
+  assert.equal(io.map('CTLR-01', 'FEED/R1', 'LEVEL[1]'), null)
+  assert.equal(readVirtualInput('FEED/R1'), null)
+  assert.equal(io.download('CTLR-01'), null)
+  assert.equal(readVirtualInput('FEED/R1').bad, true)
+  assert.equal(io.write('LEVEL[1]', 42, false), null)
+  advance(3)
+  assert.equal(useStore.getState().modules[tag].pvBad, false)
+  assert.equal(useStore.getState().modules[tag].pv, 42)
+  assert.equal(io.write('LEVEL[1]', 43, true), null)
+  advance(3)
+  assert.equal(useStore.getState().modules[tag].pvBad, true)
+  io.remove('FEED/R1')
+  assert.equal(readVirtualInput('FEED/R1').value, 43)
+  assert.equal(io.download('CTLR-01'), null)
+  assert.equal(readVirtualInput('FEED/R1'), null)
+})
+
+test('a query restart waits for a choice, warm preserves work and cold releases executive state', () => {
+  const op = buildOperation()
+  done(x.addBatch(op, 'PRESERVE', null))
+  done(x.stopService())
+  assert.equal(x.startService().ok, false)
+  assert.equal(useExecutive.getState().service, 'STOPPED')
+  done(x.startService('Warm Restart'))
+  assert.equal(status('PRESERVE'), 'IDLE')
+  done(x.stopService())
+  done(x.startService('Cold Restart'))
+  assert.equal(status('PRESERVE'), undefined)
+  assert.deepEqual(useExecutive.getState().owners, {})
+  assert.ok(useExecutive.getState().downloaded[op])
+})
+
+test('each dryer shows its own cycle and changes its chart links when a user edits references', () => {
+  const { equipmentCharts } = require('../src/renderer/src/utils/equipmentCharts.ts')
+  const { strategyMembers } = require('../src/renderer/src/utils/strategyMembers.ts')
+  const s = useStore.getState()
+  for (const i of [1, 2]) {
+    const tag = 'EM-LYO-' + i
+    const members = strategyMembers(s.modules, s.sfcs, {}).filter(m => m.parentEm === tag)
+    const charts = equipmentCharts(tag, members, s.sfcs, {})
+    assert.deepEqual(charts.map(c => c.name), ['LYO-CYCLE-' + i])
+    const renamed = { ...charts[0], name: 'CUSTOM_CYCLE' }
+    assert.equal(equipmentCharts(tag, members, { CUSTOM_CYCLE: renamed }, {})[0].name, 'CUSTOM_CYCLE')
+    assert.deepEqual(equipmentCharts(tag, members, { CUSTOM_CYCLE: { ...renamed, steps: [] } }, {}), [])
+  }
 })

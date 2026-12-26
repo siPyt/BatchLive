@@ -1,3 +1,4 @@
+import { VirtualIoPanel } from '../components/VirtualIoPanel'
 import { useEm } from '../engine/emStore'
 import { useExecutive } from '../engine/executive'
 import { ControllerIo } from '../components/ControllerIo'
@@ -52,7 +53,7 @@ import { SimulatorDialog } from '../components/SimulatorDialog'
 // DeltaV Explorer-style system hierarchy:
 // Process Cell > Area > Unit (Equipment Module) > Control Module.
 
-type SetupView = 'modules' | 'namedSets' | 'alarmTypes' | 'conditionAlarms' | 'licensing' | 'securityParameter' | 'securityField' | 'securityFunction' | 'signatures' | 'export' | 'hierarchy' | 'alarmPriorities'
+type SetupView = 'virtualIo' | 'modules' | 'namedSets' | 'alarmTypes' | 'conditionAlarms' | 'licensing' | 'securityParameter' | 'securityField' | 'securityFunction' | 'signatures' | 'export' | 'hierarchy' | 'alarmPriorities'
 type MenuKind = 'strategies' | 'area' | 'module' | 'sfc' | 'em' | 'namedSets' | 'namedSet'
 const TEMPLATE_DRAG = 'application/x-batchlive-template'
 interface Entry {
@@ -265,6 +266,7 @@ export function ExplorerDisplay(): JSX.Element {
   ], 'Database')
   library.children?.push(folder('advanced', 'Advanced Definitions', 'folder', []))
   const network = folder('network', 'Physical Network', 'network', [
+    setup('virtualIo', 'Virtual I/O'),
     folder('proplus', 'ProfessionalPLUS (simulated)', 'workstation', [setup('licensing', 'Licensing Properties')]),
     folder('control', 'Control Network', 'ctlnet', Object.keys(controllers).map(name => ({
       key: 'ctl:' + name, name, type: 'Controller', icon: <DvIcon kind="controller" />,
@@ -617,6 +619,16 @@ export function ExplorerDisplay(): JSX.Element {
               <ContentsList key={active.key} empty="This container is empty."
                 rows={active.children.map(item => ({
                   key: item.key, name: item.name, type: item.type, icon: item.icon,
+                  data: { 'data-contents-node': item.key },
+                  nameEditor: item.menu === 'em' || item.menu === 'module' ? <>
+                    <span>{item.name}</span>
+                    <button type="button" className="dvx-open-studio" aria-label={'Open ' + item.name + ' with Control Studio'}
+                      onKeyDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
+                      onClick={e => { e.stopPropagation(); setPicked(item.key); item.execute?.() }}>
+                      <ModuleIcon kind={item.menu === 'em' ? 'equipment' : 'control'} size={14} />
+                      Open with Control Studio
+                    </button>
+                  </> : undefined,
                   drag: item.template ? { type: TEMPLATE_DRAG, value: item.key } : undefined,
                   onClick: () => setPicked(item.key), onOpen: () => openEntry(item),
                   onContextMenu: item.menu ? e => context(item, e) : undefined
@@ -642,7 +654,7 @@ export function ExplorerDisplay(): JSX.Element {
           ) : <>
           {(active.menu === 'module' || active.menu === 'sfc') &&
             <DownloadStatusIndicator tag={active.name} controls />}
-        {setupView === 'alarmPriorities' ? <AlarmPrioritiesPanel /> : setupView === 'hierarchy' ? <HierarchyPanel /> : setupView === 'licensing' ? <LicensingProperties /> : setupView === 'export' ? (
+        {setupView === 'virtualIo' ? <VirtualIoPanel /> : setupView === 'alarmPriorities' ? <AlarmPrioritiesPanel /> : setupView === 'hierarchy' ? <HierarchyPanel /> : setupView === 'licensing' ? <LicensingProperties /> : setupView === 'export' ? (
           <ExportImportPanel initialNamedSet={selectedNamedSet} />
         ) : setupView === 'signatures' ? (
           <SignatureSetupPanel />

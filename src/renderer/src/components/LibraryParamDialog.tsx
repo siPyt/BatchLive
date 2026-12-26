@@ -156,7 +156,11 @@ function ValueEditor({ def, value, onChange, onBrowse, instance }: {
         <button className="tbtn sm" type="button" onClick={onBrowse}>Browse...</button>
         {!instance && <span className="exp-hint">In a class, leave the path blank; each instance supplies its own path.</span>}
       </>
-    case 'ioref': case 'string':
+    case 'ioref': return <>
+      <label>Channel:<input value={value as string} onChange={e => onChange(e.target.value.toUpperCase())} /></label>
+      <button className="tbtn sm" type="button" onClick={onBrowse}>Browse...</button>
+    </>
+    case 'string':
       return <label>Value:<input aria-label="Parameter value" value={value as string} onChange={e => onChange(e.target.value)} /></label>
     default:
       return <span className="exp-hint">Dynamic parameter — its value is computed by the block at run time and cannot be configured.</span>

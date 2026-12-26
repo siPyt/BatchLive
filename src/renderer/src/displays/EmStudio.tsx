@@ -199,7 +199,9 @@ export function EmStudio(): JSX.Element {
       { name: 'STATE', value: command.state, type: 'Named Set' },
       ...(online ? [{ name: 'STATUS', value: status(command.block), type: 'String' }] : [])
     ]
-    if (!picked) return EM_PARAMS.map(([n, d]) => ({ name: n, value: online ? emDisplay(dep, rt, n) : d, type: emParamType(n, d) }))
+    if (!picked) return EM_PARAMS.filter(([key]) => cls.algorithm === 'State driven'
+      ? !['A_CMD_CHANGED', 'A_RESTART', 'A_RESTART_REQ'].includes(key)
+      : !['A_CUR_SEQ_NO', 'A_RESTART_SEQ'].includes(key)).map(([n, d]) => ({ name: n, value: online ? emDisplay(dep, rt, n) : d, type: emParamType(n, d) }))
     const sv = commandDriven ? null : stateOf(picked)
     if (sv !== null) {
       const sp = stateParamsOf(cls, sv)
@@ -468,7 +470,7 @@ function SetOrderDialog({ item, onOk, onClose }: { item: EmItem; onOk: (n: numbe
   </SimulatorDialog>
 }
 
-const WRITABLE_PARAMS = ['A_COMMAND', 'A_ABT_ON_NEW_CMD']
+const WRITABLE_PARAMS = ['A_COMMAND', 'A_ABT_ON_NEW_CMD', 'A_RESTART', 'A_RESTART_REQ', 'A_RESTART_SEQ']
 
 /** "A_COMMAND Properties": Set Value... on an on-line equipment module parameter. */
 export function ParamPropertiesDialog({ tag, param, namedSet, current, abortOnNew, onClose }: {
@@ -476,10 +478,17 @@ export function ParamPropertiesDialog({ tag, param, namedSet, current, abortOnNe
 }): JSX.Element {
   const isCommand = param === 'A_COMMAND'
   const entries = namedSetOf(namedSet)?.entries ?? []
-  const [v, setV] = useState(isCommand ? stateName(namedSet, current) : abortOnNew ? 'True' : 'False')
+  const [v, setV] = useState(isCommand ? stateName(namedSet, current) : param === 'A_ABT_ON_NEW_CMD' && abortOnNew ? 'True' : 'False')
   const [error, setError] = useState<string | null>(null)
   const submit = (): void => {
     if (isCommand && v === stateName(namedSet, current)) { onClose(); return }
+    if (param.startsWith('A_RESTART')) {
+      if (v === 'False') { onClose(); return }
+      const result = useEm.getState().restart(tag, param)
+      if (result.ok) onClose()
+      else setError(result.error)
+      return
+    }
     const r = isCommand ? useEm.getState().setCommand(tag, v) : useEm.getState().setAbortOnNew(tag, v === 'True')
     if (r.ok) onClose(); else setError(r.error)
   }

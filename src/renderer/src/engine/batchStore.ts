@@ -228,7 +228,7 @@ function splitModulePath(path: string): { module: string; param: string; field: 
 }
 
 const MODE_CODES: Record<number, string> = { 128: 'OOS', 16: 'CAS', 8: 'AUTO', 4: 'MAN', 2: 'ROUT', 1: 'RCAS' }
-export const EM_PARAMETER_NAMES = ['A_COMMAND.CV', 'A_PV.CV', 'A_TARGET.CV', 'A_ABT_ON_NEW_CMD.CV']
+export const EM_PARAMETER_NAMES = ['A_COMMAND.CV', 'A_PV.CV', 'A_TARGET.CV', 'A_ABT_ON_NEW_CMD.CV', 'A_RESTART.CV', 'A_RESTART_REQ.CV', 'A_CMD_CHANGED.CV', 'A_RESTART_SEQ.CV', 'A_CUR_SEQ_NO.CV']
 function modeWord(v: Value): string {
   if (typeof v === 'number') { const w = MODE_CODES[v]; if (!w) throw new EvalError(`${v} is not a mode value`); return w }
   const w = String(v).toUpperCase()
@@ -346,6 +346,13 @@ function writeModule(path: string, value: Value): void {
       if (sp.param === 'A_COMMAND') {
         const r = useEm.getState().setCommand(sp.module, typeof value === 'number' ? value : String(value))
         if (!r.ok) throw new EvalError(r.error)
+        return
+      }
+      if (['A_RESTART', 'A_RESTART_REQ', 'A_RESTART_SEQ'].includes(sp.param)) {
+        if (toNum(value) !== 0 && String(value).toUpperCase() !== 'FALSE') {
+          const result = useEm.getState().restart(sp.module, sp.param)
+          if (!result.ok) throw new EvalError(result.error)
+        }
         return
       }
       if (sp.param === 'A_ABT_ON_NEW_CMD') { const r = useEm.getState().setAbortOnNew(sp.module, toNum(value) !== 0 && String(value).toUpperCase() !== 'FALSE'); if (!r.ok) throw new EvalError(r.error); return }
@@ -480,7 +487,7 @@ function readOnlyWriteError(path: string): string | null {
   const last = path.split('/').filter(Boolean).pop() ?? ''
   const [name, field = 'CV'] = last.toUpperCase().split('.')
   if (name === 'MODE' && field === 'ACTUAL') return 'MODE.ACTUAL is feedback and cannot be written. Write MODE.TARGET.'
-  if (['PV_D', 'PV', 'PV_STATE', 'A_PV', 'A_TARGET', 'A_STATE'].includes(name))
+  if (['PV_D', 'PV', 'PV_STATE', 'A_PV', 'A_TARGET', 'A_STATE', 'A_CMD_CHANGED', 'A_CUR_SEQ_NO'].includes(name))
     return `${name} is feedback and cannot be written. Use it in a Confirm expression or a transition condition, and write the setpoint (CAS_SP, SP_D or A_COMMAND).`
   return null
 }

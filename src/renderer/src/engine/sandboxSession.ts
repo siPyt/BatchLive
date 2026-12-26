@@ -1,3 +1,4 @@
+import { useVirtualIo } from './virtualIo'
 import { useStore, projectHooks, restoreSimulationBaseline } from './store'
 import { requireUnlockedKey } from './security'
 import { useLibrary, batchNamedSets } from './libraryStore'
@@ -13,7 +14,7 @@ import { useBatchUi } from '../ui/batchUi'
 import { useExecUi } from '../ui/executiveUi'
 import { useUi } from '../ui/uiStore'
 
-const sections = ['plant', 'library', 'equipment', 'batch', 'executive', 'campaigns', 'historian', 'versions', 'pictures', 'colors'] as const
+const sections = ['plant', 'library', 'equipment', 'batch', 'executive', 'campaigns', 'historian', 'versions', 'pictures', 'colors', 'virtualIo'] as const
 type Section = typeof sections[number]
 interface ProjectStore {
   getInitialState: () => object
@@ -24,7 +25,7 @@ interface ProjectStore {
 const stores: Record<Section, ProjectStore> = {
   plant: useStore, library: useLibrary, equipment: useEm, batch: useBatch,
   executive: useExecutive, campaigns: useCampaigns, historian: useHistorian,
-  versions: useVc, pictures: usePictures, colors: useFlowColors
+  versions: useVc, pictures: usePictures, colors: useFlowColors, virtualIo: useVirtualIo
 }
 
 type SavedProject = {
@@ -53,6 +54,7 @@ export function initializeSandbox(): void {
   projectHooks.inCascade = tag => useBatch.getState().dc[tag]?.mode === 'CAS'
   projectHooks.newProject = () => {
     useLibrary.getState().resetLibrary()
+    useVirtualIo.setState(useVirtualIo.getInitialState())
     usePictures.setState(usePictures.getInitialState())
     useFlowColors.setState(useFlowColors.getInitialState())
     installDeviceSets()
@@ -83,6 +85,8 @@ export function restoreProject(saved: SavedProject): void {
   const invalid = Error('This saved project is incomplete or incompatible with this build.')
   if (saved?.format !== 'BatchLive/1' || !saved.data) throw invalid
   const data = structuredClone(saved.data)
+  // First-generation checkpoints predate the virtual register database.
+  data.virtualIo ??= { configured: {}, deployed: {}, inputs: {} }
   // Validate all sections before replacing any data. Never restore actions over the live stores.
   for (const section of sections) {
     const initial = stores[section].getInitialState()
@@ -107,7 +111,7 @@ export function restoreProject(saved: SavedProject): void {
   closeEditors()
 }
 
-function accessProject(project?: SavedProject): Promise<SavedProject | undefined> {
+function accessProject(slot: 'current' | 'previous', project?: SavedProject): Promise<SavedProject | undefined> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('BatchLive.sandbox', 1)
     open.onupgradeneeded = () => open.result.createObjectStore('projects')
@@ -116,7 +120,12 @@ function accessProject(project?: SavedProject): Promise<SavedProject | undefined
       const db = open.result
       const tx = db.transaction('projects', project ? 'readwrite' : 'readonly')
       const store = tx.objectStore('projects')
-      const result = project ? store.put(project, 'current') : store.get('current')
+      // Both writes share one transaction, so a quota error or interruption preserves the last save.
+      const result = store.get(slot)
+      if (project) result.onsuccess = () => {
+        if (result.result) store.put(result.result, 'previous')
+        store.put(project, 'current')
+      }
       tx.oncomplete = () => resolve(project ?? result.result)
       tx.onabort = () => reject(tx.error ?? Error('Local storage is unavailable.'))
       db.close()
@@ -124,16 +133,16 @@ function accessProject(project?: SavedProject): Promise<SavedProject | undefined
   })
 }
 
-export async function projectMenu(action: 'save' | 'restore'): Promise<void> {
+export async function projectMenu(action: 'save' | 'restore' | 'previous'): Promise<void> {
   try {
     checkAccess()
-    const saved = await accessProject()
+    const saved = await accessProject(action === 'previous' ? 'previous' : 'current')
     if (action === 'save') {
       if (saved && !window.confirm('Replace the saved project in this browser?')) return
-      await accessProject(captureProject())
+      await accessProject('current', captureProject())
       window.alert('Project saved in this browser.')
     } else {
-      if (!saved) throw Error('No project has been saved in this browser.')
+      if (!saved) throw Error(action === 'previous' ? 'No previous version is available.' : 'No project has been saved in this browser.')
       if (window.confirm('Replace the current project with the copy saved on ' + new Date(saved.savedAt).toLocaleString() + '?')) {
         restoreProject(saved)
       }

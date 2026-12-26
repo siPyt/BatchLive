@@ -122,3 +122,36 @@
   border: none;
 }
 .dvx-find button:hover, .dvx-find button:focus-visible { background: #cce8ff; }
+
+/* The equipment overview is a module block diagram. Only referenced SFCs appear above it. */
+.dvx-open-studio { margin-left: 10px; padding: 2px 7px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font: inherit; background: #f4f8fe; border: 1px solid #a4bada; color: #06396b; }
+.dvx-open-studio:hover, .dvx-open-studio:focus-visible { background: #ddebfc; border-color: #3879b7; }
+.em-editor { display: flex; flex-direction: column; min-width: 0; }
+.em-editor .dvx-actions { align-items: center; }
+.em-editor .dvx-actions button[aria-pressed=true] { background: #cfe5ff; border-color: #4489c9; }
+.em-editor .em-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; background: #eef2f6; padding: 3px 8px; border-bottom: 1px solid #bbc7d7; }
+.em-tabs button { font: inherit; color: #102c51; background: white; border: 1px solid #aab6c4; padding: 4px 8px; cursor: pointer; }
+.em-tabs button:hover, .em-tabs button[aria-pressed=true] { border-color: #2769ae; background: #dceeff; }
+.em-tabs .em-run { color: #176432; font-weight: 600; }
+.em-overview { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; background: radial-gradient(#d8dfea .65px, transparent .8px) 1px 1px / 12px 12px #fff; }
+.em-overview h3 { margin: 0 0 9px; padding: 1px 4px; font: 600 12px "Segoe UI",sans-serif; text-align: center; color: #193f6b; }
+.em-overview .dvx-details, .em-overview .dvx-details tbody, .em-overview .dvx-details td { display: block; }
+.em-overview .dvx-details thead { display: none; }
+.em-overview .dvx-details tbody { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px,100%),1fr)); gap: 13px 22px; }
+.em-overview .dvx-details tr { position: relative; display: flex; flex-direction: column; min-width: 0; background: white; border: 1px solid #526583; cursor: pointer; }
+.em-overview .dvx-details tr::before, .em-overview .dvx-details tr::after { content: ''; position: absolute; top: 64%; height: 1px; background: #586d8b; width: 7px; }
+.em-overview .dvx-details tr::before { left: -8px; }
+.em-overview .dvx-details tr::after { right: -8px; }
+.em-overview .dvx-details tr.sel { outline: 2px solid #2378bd; outline-offset: 1px; }
+.em-overview .dvx-details tr td { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 4px 7px; height: auto; color: #263e56; font-size: 11px; }
+.em-overview .dvx-details tr td:first-child { font-weight: 600; color: #102b57; background: #edf3fb; border-bottom: 1px solid #849bb5; font-size: 12px; }
+.em-overview .dvx-details tr.sel td:first-child { background: #c2e3ff; }
+.em-overview .dvx-details tr.sel td:not(:first-child) { background: #f6fbff; }
+.em-overview .dvx-details tr td:last-child { font-weight: 600; font-size: 12px; }
+.em-editor .sfc-detail { flex: 1; min-height: 0; overflow: auto; }
+.em-select { min-width: 84px; max-width: 225px; font: inherit; color: #102c51; padding: 2px; }
+.sfc-edit-tools { background: white; color: #112f55; border-bottom: 1px solid #aebccc; max-height: 50%; overflow: auto; flex-shrink: 0; }
+.sfc-edit-tools summary { cursor: pointer; font-size: 12px; padding: 5px 10px; }
+.em-editor .sfc-canvas-wrap { min-height: 145px; }
+.em-editor .sfc-toolbar { padding: 5px 10px; flex-wrap: wrap; }
+.em-editor .sfc-toolbar .sfc-tabs { flex-wrap: wrap; }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { alertResult } from '../components/LibraryExplorer'
-import { useExecutive } from '../engine/executive'
+import { SimulatorDialog } from '../components/SimulatorDialog'
+import { hasExecutiveState, useExecutive } from '../engine/executive'
 import { useStore } from '../engine/store'
 import { useCampaigns } from '../engine/campaignManager'
 import { useUi } from '../ui/uiStore'
@@ -11,6 +12,11 @@ export function BatchManagerDisplay(): JSX.Element {
   const x = useExecutive()
   const camp = useCampaigns()
   const campRunning = camp.service === 'RUNNING'
+  const [query, setQuery] = useState(false)
+  const start = (): void => {
+    if (x.restart === 'Query User' && hasExecutiveState(x)) setQuery(true)
+    else alertResult(x.startService())
+  }
   const [adv, setAdv] = useState(false)
   const time = useStore(s => s.time)
   const [tab, setTab] = useState<'Batch Executive' | 'Campaign Manager'>('Batch Executive')
@@ -20,6 +26,14 @@ export function BatchManagerDisplay(): JSX.Element {
   const prompts = x.prompts.filter(p => !p.answered).length
   const messages = x.journal.slice(-8).reverse()
   return <div className="display bam" data-display="BatchApplicationManager">
+    {query && <SimulatorDialog className="module-download-dialog dvd" label="Batch Executive Restart" onClose={() => setQuery(false)}>
+      <p>Warm restart keeps the batch list and allocations. Cold restart clears the list and releases executive resources.</p>
+      <div className="dvd-buttons">
+        {(['Warm Restart', 'Cold Restart'] as const).map(choice =>
+          <button key={choice} className="tbtn sm" onClick={() => { setQuery(false); alertResult(x.startService(choice)) }}>{choice}</button>)}
+        <button className="tbtn sm" onClick={() => setQuery(false)}>Cancel</button>
+      </div>
+    </SimulatorDialog>}
     <div className="rs-title">DeltaV Batch Application Manager</div>
     <div className="boi-tabs" role="tablist">{(['Batch Executive', 'Campaign Manager'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
     {tab === 'Campaign Manager' ? <div className="bam-body" data-campaign-tab>
@@ -39,7 +53,7 @@ export function BatchManagerDisplay(): JSX.Element {
     </div> : <div className="bam-body">
       <fieldset className="bam-box"><legend>Administer</legend>
         <select aria-label="Administer" defaultValue="PROPLUS"><option value="PROPLUS">PROPLUS</option></select>
-        <div className="bam-buttons"><button className="tbtn sm" disabled={running} onClick={() => alertResult(x.startService())}>Start</button>
+        <div className="bam-buttons"><button className="tbtn sm" disabled={running} onClick={start}>Start</button>
           <button className="tbtn sm" disabled={!running} onClick={() => alertResult(x.stopService())}>Stop</button><button className="tbtn sm" disabled>Advanced</button></div></fieldset>
       <fieldset className="bam-box"><legend>Batch Executive Status - PROPLUS</legend>
         <dl className="bam-status"><dt>Started At:</dt><dd data-bam="started">{x.startedAt === null ? 'n/a' : new Date(x.startedAt).toLocaleString('en-US')}</dd>

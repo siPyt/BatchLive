@@ -45,11 +45,12 @@ export const CM_DEVICE_CLASSES: Record<string, CmDeviceClass> = {
 export const DEVICE_PARAMS = ['MODE.TARGET', 'MODE.ACTUAL', 'CAS_SP.CV', 'PV.CV', 'PV_D.CV', 'SP_D.CV', 'DC1/MODE.TARGET', 'DC1/PV_D.CV', 'DC1/SP_D.CV']
 
 export const EM_PARAMS: [string, string][] = [
+  ['A_CMD_CHANGED', 'False'], ['A_CUR_SEQ_NO', '-1'], ['A_RESTART', 'False'], ['A_RESTART_REQ', 'False'], ['A_RESTART_SEQ', 'False'],
   ['A_ABT_ON_NEW_CMD', 'False'], ['A_COMMAND', 'Idle'], ['A_ERROR', 'False'], ['A_INITIALIZED', 'False'], ['A_MAX_TIME', 'False'],
   ['A_PV', 'Idle'], ['A_STATE', 'Idle'], ['A_TARGET', 'Idle'], ['A_TIME', '0'], ['ABNORM_ACTIVE', 'False'], ['MONITOR_ON', 'True']
 ]
 /** Parameter type column. Boolean / Named Set follow from the default (True/False or a named state); A_TIME is left blank because its type is not documented. */
-export const emParamType = (name: string, def: string): string => (def === 'True' || def === 'False' ? 'Boolean' : name === 'A_TIME' ? '' : 'Named Set')
+export const emParamType = (name: string, def: string): string => (def === 'True' || def === 'False' ? 'Boolean' : name === 'A_CUR_SEQ_NO' ? 'Integer' : name === 'A_TIME' ? '' : 'Named Set')
 export const MODE_CHOICES = ['Cascade', 'Auto', 'Manual', 'Out of Service']
 const MODE_WORD: Record<string, string> = { CASCADE: 'CAS', AUTO: 'AUTO', MANUAL: 'MAN', 'OUT OF SERVICE': 'OOS' }
 
@@ -252,6 +253,7 @@ interface EmState {
   saveClass: (name: string) => Result<string>
   discardDraft: (name: string) => void
 
+  restart: (tag: string, parameter: string) => Result<string>
   setCommand: (tag: string, command: number | string) => Result<number>
   setAbortOnNew: (tag: string, value: boolean) => Result<boolean>
   stepEms: (dt: number) => void
@@ -478,6 +480,31 @@ export const useEm = create<EmState>((set, get) => ({
     set({ runtime: { ...s.runtime, [tag]: start(tag, dep, rt, entry.value) } })
     return ok(entry.value)
   },
+  restart: (tag, parameter) => {
+    const s = get()
+    const dep = s.deployed[tag]
+    const rt = s.runtime[tag]
+    if (!dep || !rt?.running) return fail('No command or state sequence is executing')
+    if (!requireUnlockedLock('CONTROL', 'Command equipment module ' + tag)) return fail('Requires the Control key')
+    const { value, group } = rt.running
+    let next: EmRuntime
+    if (parameter === 'A_RESTART_SEQ' && dep.cls.algorithm === 'State driven') {
+      if (!emIo.current || group === undefined) return fail('No sequence to re-drive')
+      try {
+        issueGroup(emIo.current, stateWrites(dep, value), group)
+      } catch (error) {
+        return fail((error as Error).message)
+      }
+      next = { ...rt, error: '' }
+    } else if (dep.cls.algorithm === 'Command driven' && (parameter === 'A_RESTART' || parameter === 'A_RESTART_REQ')) {
+      next = parameter === 'A_RESTART_REQ' && !rt.abortOnNew
+        ? { ...rt, command: value, queued: value }
+        : start(tag, dep, { ...rt, command: value }, value)
+    } else return fail('Restart parameter is unavailable for this algorithm')
+    set({ runtime: { ...s.runtime, [tag]: next } })
+    log(tag, parameter + ' := True', 'BATCH')
+    return ok(parameter)
+  },
   setAbortOnNew: (tag, value) => {
     const s = get()
     if (!s.instances[tag]) return fail(`${tag} is not an equipment module`)
@@ -652,6 +679,9 @@ export function emParamValue(dep: EmDeployment | undefined, rt: EmRuntime | unde
   const r = rt ?? freshRuntime()
   const set = dep?.cls.namedSet ?? ''
   switch (name) {
+    case 'A_CUR_SEQ_NO': return r.running?.group ?? -1
+    case 'A_CMD_CHANGED': return r.queued !== null
+    case 'A_RESTART': case 'A_RESTART_REQ': case 'A_RESTART_SEQ': return false
     case 'A_COMMAND': return r.command
     case 'A_TARGET': return r.target
     case 'A_PV': return r.pv

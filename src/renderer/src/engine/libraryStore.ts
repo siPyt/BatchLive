@@ -1,3 +1,4 @@
+import { readVirtualInput, useVirtualIo } from './virtualIo'
 import { create } from 'zustand'
 import { useStore } from './store'
 import { useSecurity } from './security'
@@ -138,10 +139,12 @@ function controllerUp(c: Controller | undefined): boolean {
   return !!c && !controllerIsDown(c)
 }
 
-/** Reads MODULE/PARAM references: the DV_School simulation modules or any AI module's PV/OUT. */
+/** Reads MODULE/PARAM references: project input registers or module values. */
 export function makeReader(s: LibraryState): ReferenceReader {
   const main = useStore.getState()
   return path => {
+    const input = readVirtualInput(path)
+    if (input) return input
     const ref = parseReference(path)
     if (!ref) return null
     const m = main.modules[ref.module]
@@ -156,6 +159,7 @@ export function browsePaths(): string[] {
   const s = useLibrary.getState()
   const main = useStore.getState()
   return [
+    ...Object.keys(useVirtualIo.getState().configured),
     ...Object.values(main.modules).filter(m => m.type === 'PID').map(m => m.tag + '/PID1/PV'),
     ...Object.values(main.modules).filter(m => m.type === 'AI').map(m => `${m.tag}/AI1/PV`)
   ].sort()

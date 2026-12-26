@@ -163,7 +163,7 @@ export interface ExecutiveState {
   verifyRecipe: (name: string) => { errors: string[]; warnings: string[] }
   downloadRecipe: (name: string, opts?: { proceedUnauthorized?: boolean; proceedCheckedOut?: boolean }) => Result<{ warnings: string[] }>
   downloadEquipment: () => Result<number>
-  startService: () => Result<string>
+  startService: (choice?: 'Warm Restart' | 'Cold Restart') => Result<string>
   stopService: () => Result<string>
   verifyPhases: () => Result<{ total: number; bad: number }>
   addBatch: (recipe: string, id: string, formula: string | null, bindings?: Record<string, string>) => Result<string>
@@ -951,11 +951,26 @@ export const useExecutive = create<ExecutiveState>((set, get) => {
       return ok(Object.keys(eq).length)
     },
 
-    startService: () => {
+    startService: choice => {
       const s = get()
       if (!s.enabled) return fail('The Batch Executive is not enabled (Explorer > PROPLUS > Batch Executive > Properties)')
       if (!s.assignedAreas.length) return fail('No plant area is assigned to the Batch Executive')
       if (s.equipmentAt === null) return fail('Download the ProfessionalPLUS workstation so the Batch Executive knows its equipment')
+      if (s.service === 'RUNNING') return fail('The Batch Executive is already running')
+      const recovering = hasExecutiveState(s)
+      const restart = s.restart === 'Query User' ? choice : s.restart
+      if (recovering && !restart) return fail('Choose Warm Restart or Cold Restart first')
+      if (recovering && restart === 'Cold Restart') {
+        // Release executive work only. Preserve independently loaded external phases.
+        const batch = useBatch.getState()
+        const active = Object.fromEntries(Object.entries(batch.active).filter(([, p]) => p.owner !== 'BATCH'))
+        const arbOwners = Object.fromEntries(Object.entries(batch.arbOwners)
+          .map(([id, owners]) => [id, owners.filter(key => !!active[key])] as const)
+          .filter(([, owners]) => owners.length))
+        useBatch.setState({ active, arbOwners })
+        set({ batches: [], owners: {}, manualBatch: {}, prompts: [] })
+      }
+      if (recovering) journal('Event', '', '', 'Batch Executive ' + restart)
       set({ service: 'RUNNING', startedAt: now() })
       journal('Event', '', '', 'Batch Executive service started')
       return ok('RUNNING')
@@ -1267,4 +1282,8 @@ libraryHooks.reset.push(() => useExecutive.getState().resetExecutive())
 /** Number of batch failures and unanswered prompts, for the Operate status buttons. */
 export function executiveCounts(s: ExecutiveState): { failures: number; prompts: number } {
   return { failures: s.batches.filter(b => b.failure && !b.parent).length, prompts: s.prompts.filter(p => !p.answered).length }
+}
+
+export function hasExecutiveState(s: ExecutiveState): boolean {
+  return !!(s.batches.length || Object.keys(s.owners).length || s.prompts.some(p => !p.answered))
 }

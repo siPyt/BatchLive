@@ -421,7 +421,9 @@ export function executeAi(d: ModuleDefinition, read: ReferenceReader, previous: 
     }
   } else {
     const io = (ai.params.IO_IN.value as string).trim()
-    return { pv: previous ?? 0, bad: true, status: io ? `Bad: I/O channel ${io} is not available` : 'Bad: IO_IN is not configured and SIMULATE is disabled' }
+    const input = io ? read(io) : null
+    if (!input || input.bad) return { pv: previous ?? 0, bad: true, status: io ? 'Bad: unavailable or stale input ' + io : 'Bad: IO_IN is not configured and SIMULATE is disabled' }
+    raw = input.value
   }
   if (mode === 'MAN') return { pv: previous ?? raw, bad: false, status: 'Manual (OUT held)' }
   const ltype = ai.params.L_TYPE.value as string
