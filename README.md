@@ -6,6 +6,38 @@ An offline **operator HMI sandbox** that recreates the look and feel of an Emers
 
 ![BatchLive icon](build/icon.png)
 
+## Working in the sandbox
+
+BatchLive uses the operator and engineering workflows from
+[BatchLiveTrainer](https://github.com/siPyt/BatchLiveTrainer/tree/86b44fc) with its own plant,
+graphics, recipes and local state. The two apps run independently. BatchLive does not load
+Trainer classes, course databases or learner progress.
+
+See the [activity checklist](ACTIVITIES.md) for the operator and engineering workflows,
+their Trainer references, browser checks, automated tests and remaining gaps.
+
+- **DeltaV Explorer** opens over the current picture. Expand **System Configuration** and
+  **Control Strategies** to browse site areas. Use **+** to expand equipment in place.
+  Double-click an equipment module or control module to open Control Studio. Use **Drill Down**
+  to open a selected member and **Back Out** to return to its parent. A chart opens in SFC Charts.
+  Right-click a control module for its faceplate. Use **Find** on the address bar to locate a tag.
+  Drag a Library template to a plant area or equipment module to start configuring a new module.
+- **Control Studio** lets you search the palette by abbreviation or full block name. SFCs can
+  write a configured floating-point AO input, command a device through `DC1/SP_D.CV` and check
+  feedback through `DC1/PV_D.CV`. Existing `OUT_D` assignments still work. Discrete named states
+  must resolve to 0 or 1 in the available named sets.
+- **Batch Operator** uses **Recipe Studio** to select and edit recipes. Select a phase to edit
+  its run, hold, restart, stop and abort sequences. A started recipe runs from a snapshot.
+  Hold preserves the run position. Restart can continue there or begin the phase again.
+  An empty recovery sequence finishes on the next simulation scan without changing outputs.
+  The sample reactor has editable exit actions for feed, heating and discharge.
+- **Recovery** monitors the equipment referenced directly by active run steps. A detected device
+  fault or bad signal sends the phase through Holding to Held. Resolve the simulated cause,
+  choose **Clear failures**, then **Restart**. A persistent cause returns the phase to Holding.
+  These checks model a subset of Trainer phase behavior within the local simulator.
+- **PID faceplates** show normal, target and actual modes. When several alarms share one banner
+  tile, an active unacknowledged alarm takes precedence, with rank breaking ties.
+
 ## Features
 
 - **Live process simulation** — a continuous reactor train (feed → reactor → product) with tank hydraulics, temperature/pressure dynamics, and a classic cascade loop (feed-tank level → feed flow).
