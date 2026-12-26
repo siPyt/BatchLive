@@ -19,8 +19,8 @@ import { AreaDisplay } from './displays/AreaDisplay'
 import { AlarmSummary } from './displays/AlarmSummary'
 import { EventJournalDisplay } from './displays/EventJournalDisplay'
 import { TrendDisplay } from './displays/TrendDisplay'
-import { ExplorerDisplay } from './displays/ExplorerDisplay'
-import { ControlStudioDisplay } from './displays/ControlStudioDisplay'
+import { AppWindows } from './components/AppWindows'
+import { useWindows } from './ui/windowStore'
 import { BatchDisplay } from './displays/BatchDisplay'
 import { SfcDisplay } from './displays/SfcDisplay'
 import { DisplayBuilder } from './displays/DisplayBuilder'
@@ -32,7 +32,7 @@ import { PhysicalNetworkDisplay } from './displays/PhysicalNetworkDisplay'
 
 export function App(): JSX.Element {
   const tick = useStore((s) => s.tick)
-  const display = useUi((s) => s.display)
+  const display = useWindows(s => s.base)
   const navigationOpen = useUi((s) => s.navigationOpen)
   const processViewRevision = useUi((s) => s.processViewRevision)
   const last = useRef<number>(performance.now())
@@ -97,8 +97,6 @@ export function App(): JSX.Element {
           {display === 'alarms' && <AlarmSummary />}
           {display === 'journal' && <EventJournalDisplay />}
           {display === 'trend' && <TrendDisplay />}
-          {display === 'explorer' && <ExplorerDisplay />}
-          {display === 'studio' && <ControlStudioDisplay />}
           {display === 'batch' && <BatchDisplay />}
           {display === 'sfc' && <SfcDisplay />}
           {display === 'builder' && <DisplayBuilder />}
@@ -107,6 +105,7 @@ export function App(): JSX.Element {
           {display === 'system' && <SystemPreferencesDisplay />}
           {display === 'applications' && <ApplicationsDisplay />}
           {display === 'hardware' && <PhysicalNetworkDisplay />}
+          <AppWindows />
         </div>
       </div>
       <AlarmBanner />

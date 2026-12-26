@@ -5,7 +5,10 @@ import { moduleAlarm, fmt, priorityRank } from '../utils/format'
 import { alarmFieldPath } from '../engine/alarmFields'
 import { BUILTIN_TAGS, type NewModuleSpec } from '../engine/plant'
 import type { AnyModule, AlarmPriority, ModuleType, FbBlockType } from '../engine/types'
-import { ModuleIcon } from '../components/EngineeringIcons'
+import { ContentsList, DvIcon, DvMenuBar, DvToolButton, TreeRow, type DvIconKind } from '../components/ExplorerControls'
+import { useWindows } from '../ui/windowStore'
+import { PALETTE, type PaletteItem } from '../engine/controlPalette'
+import { ModuleIcon, FunctionBlockIcon } from '../components/EngineeringIcons'
 import { PaneResizer, usePersistentSize } from '../components/PaneResizer'
 import { ModuleDisplayControls } from '../components/ModuleDisplayControls'
 import { ModuleScanControls } from '../components/ModuleScanControls'
@@ -33,13 +36,20 @@ import { SimulatorDialog } from '../components/SimulatorDialog'
 // DeltaV Explorer-style system hierarchy:
 // Process Cell > Area > Unit (Equipment Module) > Control Module.
 
-const AREA_LABEL: Record<string, string> = {
-  FEED: 'FEED',
-  REACTOR: 'REACTOR',
-  PRODUCT: 'PRODUCT',
-  WFI: 'WFI',
-  AUTOCLAVE: 'AUTOCLAVE',
-  LYO: 'LYOPHILIZATION'
+type SetupView = 'modules' | 'namedSets' | 'alarmTypes' | 'conditionAlarms' | 'licensing' | 'securityParameter' | 'securityField' | 'securityFunction' | 'signatures' | 'export' | 'hierarchy' | 'alarmPriorities'
+type MenuKind = 'strategies' | 'area' | 'module' | 'sfc' | 'em' | 'namedSets' | 'namedSet'
+interface Entry {
+  key: string
+  name: string
+  type: string
+  icon: JSX.Element
+  area?: string
+  parentEm?: string
+  view?: SetupView
+  item?: string
+  menu?: MenuKind
+  children?: Entry[]
+  execute?: () => void
 }
 
 const TYPE_BADGE: Record<AnyModule['type'], string> = {
@@ -104,17 +114,14 @@ export function ExplorerDisplay(): JSX.Element {
   const openSfc = useUi(s => s.openSfc)
   const openFaceplate = useUi((s) => s.openFaceplate)
   const [open, setOpen] = useState<Record<string, boolean>>({
-    CELL: true,
-    FEED: true,
-    REACTOR: true,
-    PRODUCT: true
+    root: true, library: true, system: true, strategies: true, 'area:FEED': true
   })
   const [treeWidth, setTreeWidth] = usePersistentSize('explorer.treeWidth', 560)
   const [createArea, setCreateArea] = useState<string | null>(null)
   const [createEmArea, setCreateEmArea] = useState<string | null>(null)
   const [newModuleEm, setNewModuleEm] = useState<string | undefined>(undefined)
   const [editingArea, setEditingArea] = useState<{ original: string; value: string } | null>(null)
-  const [setupView, setSetupView] = useState<'modules' | 'namedSets' | 'alarmTypes' | 'conditionAlarms' | 'licensing' | 'securityParameter' | 'securityField' | 'securityFunction' | 'signatures' | 'export' | 'hierarchy' | 'alarmPriorities'>('modules')
+  const [setupView, setSetupView] = useState<SetupView>('modules')
   const [selectedNamedSet, setSelectedNamedSet] = useState<string | null>(null)
   const [namedSetCreateRequest, setNamedSetCreateRequest] = useState(0)
   const [namedSetPropertiesRequest, setNamedSetPropertiesRequest] =
@@ -124,7 +131,7 @@ export function ExplorerDisplay(): JSX.Element {
   const [selectedConditionAlarm, setSelectedConditionAlarm] = useState<string | null>(null)
   const [conditionAlarmCreateRequest, setConditionAlarmCreateRequest] = useState(0)
   const [menu, setMenu] = useState<
-    { x: number; y: number; kind: 'strategies' | 'area' | 'module' | 'sfc' | 'em' | 'namedSets' | 'namedSet'; target: string } | null
+    { x: number; y: number; kind: MenuKind; target: string } | null
   >(null)
 
   useEffect(() => {
@@ -145,7 +152,10 @@ export function ExplorerDisplay(): JSX.Element {
   const newArea = (): void => {
     const name = nextAreaName(areas)
     if (addArea(name)) {
-      setOpen(o => ({ ...o, CELL: true, [name]: true }))
+      setOpen(o => ({ ...o, root: true, system: true, strategies: true, ['area:' + name]: true }))
+      setCurrent('area:' + name)
+      setSetupView('modules')
+      setPicked(null)
       setEditingArea({ original: name, value: name })
     }
     setMenu(null)
@@ -155,278 +165,341 @@ export function ExplorerDisplay(): JSX.Element {
     if (!editingArea) return
     if (renameArea(editingArea.original, editingArea.value)) {
       const name = editingArea.value.trim().toUpperCase()
-      setOpen(o => ({ ...o, [name]: o[editingArea.original] ?? true }))
+      setOpen(o => ({ ...o, ['area:' + name]: o['area:' + editingArea.original] ?? true }))
+      setCurrent('area:' + name)
       setEditingArea(null)
     }
   }
 
-  const renderModuleRow = (m: AnyModule, nested: boolean): JSX.Element => {
-    const alm = moduleAlarm(m.tag, alarms)
-    const st = statusText(m)
-    return (
-      <div
-        key={m.tag}
-        className={'exp-node exp-mod' + (nested ? ' nested' : '') + (selectedTag === m.tag ? ' sel' : '')}
-        onClick={() => { setSetupView('modules'); select(m.tag) }}
-        onDoubleClick={() => openStudio(m.tag)}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          setSetupView('modules')
-          select(m.tag)
-          setMenu({ x: e.clientX, y: e.clientY, kind: 'module', target: m.tag })
-        }}
-      >
-        <span className="exp-caret" />
-        <ModuleIcon kind="control" />
-        <span className="exp-badge">{TYPE_BADGE[m.type]}</span>
-        <b className="exp-tag">{m.tag}</b>
-        <span className="exp-desc">{m.description}</span>
-        <DownloadStatusIndicator tag={m.tag} controls />
-        <span className="exp-status" style={{ color: st.color }}>
-          {st.text}
-        </span>
-        {alm && <span className={'exp-alm ' + alm.priority.toLowerCase()}>●</span>}
-      </div>
-    )
+  const [current, setCurrent] = useState('root')
+  const [picked, setPicked] = useState<string | null>(null)
+  const [template, setTemplate] = useState<PaletteItem>()
+  const [find, setFind] = useState<string | null>(null)
+  const [help, setHelp] = useState(false)
+  const navigate = useUi(s => s.navigate)
+  const controllers = useStore(s => s.hardware.controllers)
+  const recipes = useStore(s => s.recipes)
+  const activate = (item: Entry): void => {
+    setCurrent(item.key)
+    setPicked(null)
+    setSetupView(item.view ?? 'modules')
+    if (item.view === 'namedSets') setSelectedNamedSet(item.item ?? null)
+    if (item.view === 'alarmTypes') setSelectedAlarmType(item.item ?? null)
+    if (item.view === 'conditionAlarms') setSelectedConditionAlarm(item.item ?? null)
+    if (item.menu === 'module' || item.menu === 'sfc') select(item.name)
   }
-
-  const renderSfcRow = (sfc: SfcDef, nested = false): JSX.Element => <div key={sfc.name}
-    className={'exp-node exp-mod' + (nested ? ' nested' : '') + (selectedTag === sfc.name ? ' sel' : '')}
-    data-sfc-module={sfc.name} data-equipment-module={sfc.equipmentModule}
-    onClick={() => { setSetupView('modules'); select(sfc.name) }}
-    onDoubleClick={() => openSfc(sfc.name)}
-    onContextMenu={event => {
-      event.preventDefault(); setSetupView('modules'); select(sfc.name)
-      setMenu({ x: event.clientX, y: event.clientY, kind: 'sfc', target: sfc.name })
-    }}>
-    <span className="exp-caret" /><ModuleIcon kind="control" />
-    <span className="exp-badge">SFC</span><b className="exp-tag">{sfc.name}</b>
-    <span className="exp-desc">{sfc.description}</span>
-    <DownloadStatusIndicator tag={sfc.name} controls />
-    <span className="exp-status">{sfc.status}</span>
-  </div>
-
+  const folder = (key: string, name: string, icon: DvIconKind, children: Entry[], type = name): Entry =>
+    ({ key, name, type, icon: <DvIcon kind={icon} />, children })
+  const setup = (view: SetupView, name: string, items?: string[]): Entry => ({
+    key: view, name, type: 'Setup', view, icon: <DvIcon kind={items ? 'folder' : 'item'} />,
+    menu: view === 'namedSets' ? 'namedSets' : undefined,
+    children: items?.map(item => ({
+      key: view + ':' + item, name: item, type: name, icon: <DvIcon kind="item" />, view, item,
+      menu: view === 'namedSets' ? 'namedSet' : undefined,
+      execute: view === 'namedSets' ? () => {
+        setNamedSetPropertiesRequest(prev => ({ name: item, serial: (prev?.serial ?? 0) + 1 }))
+      } : undefined
+    }))
+  })
+  const setupFolder = folder('setup', 'Setup', 'setup', [
+    setup('namedSets', 'Named Sets', Object.keys(namedSets)),
+    setup('alarmTypes', 'Alarm Types', Object.keys(customAlarmTypes)),
+    setup('conditionAlarms', 'Condition Alarms', Object.keys(conditionDelayAlarms)),
+    folder('security', 'Security', 'folder', [
+      setup('securityParameter', 'Parameter Security'), setup('securityField', 'Field Security'),
+      setup('securityFunction', 'Function Security'),
+      ...(signaturesEnabled ? [setup('signatures', 'Electronic Signatures')] : [])
+    ]),
+    setup('alarmPriorities', 'Alarm Priorities'), setup('hierarchy', 'Equipment Hierarchy'),
+    setup('export', 'Export / Import')
+  ])
+  const strategies = folder('strategies', 'Control Strategies', 'strategies', areas.map(area => {
+    const members: Entry[] = list.filter(m => m.area === area).map(m => ({
+      key: 'mod:' + m.tag, name: m.tag, area, parentEm: m.equipmentModule,
+      type: TYPE_BADGE[m.type] + ' · ' + m.description, icon: <ModuleIcon kind="control" size={16} />,
+      menu: 'module', execute: () => openStudio(m.tag)
+    }))
+    for (const runtime of Object.values(sfcs)) {
+      const sfc = { ...runtime, ...sfcConfiguredMetadata(runtime, sfcLifecycles[runtime.name]) }
+      if (sfc.area !== area) continue
+      members.push({ key: 'sfc:' + sfc.name, name: sfc.name, area, parentEm: sfc.equipmentModule,
+        type: 'SFC · ' + (sfc.description ?? sfc.name), icon: <ModuleIcon kind="control" size={16} />,
+        menu: 'sfc', execute: () => openSfc(sfc.name) })
+    }
+    const ems = Object.values(equipment).filter(em => em.area === area)
+    const equipmentNode = (em: EquipmentModule): Entry => ({
+      key: 'em:' + em.tag, name: em.tag, type: 'Equipment Module · ' + em.description, area,
+      icon: <ModuleIcon kind="equipment" size={16} />, menu: 'em',
+      children: members.filter(m => m.parentEm === em.tag)
+    })
+    const cells = Object.values(processCells).filter(cell => cell.area === area)
+    const assigned = new Set<string>()
+    const children: Entry[] = cells.map(cell => ({
+      key: 'cell:' + cell.name, name: cell.name, type: 'Process Cell', area,
+      icon: <ModuleIcon kind="cell" size={16} />,
+      children: Object.values(units).filter(unit => unit.cell === cell.name).map(unit => {
+        assigned.add(unit.name)
+        return { key: 'unit:' + unit.name, name: unit.name, type: 'Unit', area,
+          icon: <ModuleIcon kind="equipment" size={16} />,
+          children: ems.filter(em => em.unit === unit.name).map(equipmentNode) }
+      })
+    }))
+    children.push(...ems.filter(em => !em.unit || !assigned.has(em.unit)).map(equipmentNode))
+    children.push(...members.filter(m => !m.parentEm || equipment[m.parentEm]?.area !== area))
+    return { ...folder('area:' + area, area, 'area', children, 'Plant Area'), area, menu: 'area' }
+  }))
+  strategies.menu = 'strategies'
+  const library = folder('library', 'Library', 'library', [
+    folder('templates', 'FunctionBlockTemplates', 'strategies', PALETTE.map(group =>
+      folder('group:' + group.group, group.group, 'folder', group.items.map(item => ({
+        key: 'template:' + item.label, name: item.label, type: item.name,
+        icon: <FunctionBlockIcon type={item.label} size={16} />,
+        execute: () => { setTemplate(item); setNewModuleEm(undefined); setCreateArea(areas[0]) }
+      })), 'Function Block Category'))),
+    folder('modules', 'ModuleTemplates', 'strategies',
+      (['PID', 'AI', 'AO', 'MOTOR', 'VALVE', 'DI', 'DO'] as const).map(type => ({
+        key: 'type:' + type, name: type, type: 'Control Module', icon: <ModuleIcon kind="control" size={16} />,
+        execute: () => {
+          setTemplate({ label: type, name: type, create: { type } })
+          setNewModuleEm(undefined)
+          setCreateArea(areas[0])
+        }
+      })))
+  ], 'Database')
+  const network = folder('network', 'Physical Network', 'network', [
+    folder('proplus', 'ProfessionalPLUS (simulated)', 'workstation', [setup('licensing', 'Licensing Properties')]),
+    folder('control', 'Control Network', 'ctlnet', Object.keys(controllers).map(name => ({
+      key: 'ctl:' + name, name, type: 'Controller', icon: <DvIcon kind="controller" />,
+      execute: () => navigate('hardware')
+    })))
+  ])
+  const system = folder('system', 'System Configuration', 'sysconfig', [
+    folder('recipes', 'Recipes', 'recipes', Object.values(recipes).map(recipe => ({
+      key: 'recipe:' + recipe.name, name: recipe.name, type: recipe.description,
+      icon: <DvIcon kind="item" />, execute: () => navigate('batch')
+    }))), setupFolder, strategies, network
+  ])
+  const root = folder('root', 'BatchLive', 'database', [library, system])
+  const entries = new Map<string, Entry>()
+  const parents = new Map<string, string>()
+  const index = (entry: Entry): void => {
+    entries.set(entry.key, entry)
+    for (const child of entry.children ?? []) {
+      parents.set(child.key, entry.key)
+      index(child)
+    }
+  }
+  index(root)
+  const active = entries.get(current) ?? root
+  const target = (picked && entries.get(picked)) || active
+  const selectedArea = target.area ?? areas[0]
+  const reveal = (item: Entry): void => {
+    const expanded: Record<string, boolean> = {}
+    for (let key = parents.get(item.key); key; key = parents.get(key)) expanded[key] = true
+    setOpen(prev => ({ ...prev, ...expanded }))
+    activate(item)
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.dvx-tree .tv-row.sel')
+      ?.scrollIntoView({ block: 'nearest' }))
+  }
+  const openEntry = (item: Entry): void => {
+    reveal(item)
+    if (item.children) setOpen(prev => ({ ...prev, [item.key]: true }))
+    item.execute?.()
+  }
+  const context = (item: Entry, event: React.MouseEvent): void => {
+    if (!item.menu) return
+    event.preventDefault()
+    activate(item)
+    setMenu({ kind: item.menu, target: item.name, x: Math.max(0, Math.min(event.clientX, window.innerWidth - 235)),
+      y: Math.max(0, Math.min(event.clientY, window.innerHeight - 185)) })
+  }
+  const editor = (item: Entry): JSX.Element | undefined => editingArea?.original === item.area && item.menu === 'area' && editingArea
+    ? <input className="exp-area-editor" aria-label="Area name" autoFocus value={editingArea.value}
+        onClick={e => e.stopPropagation()} onFocus={e => e.target.select()}
+        onChange={e => setEditingArea({ ...editingArea, value: e.target.value })}
+        onBlur={finishAreaRename} onKeyDown={e => {
+          e.stopPropagation()
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') setEditingArea(null)
+        }} /> : undefined
+  const renderNode = (item: Entry, depth: number): JSX.Element => {
+    const expanded = !!open[item.key]
+    const canOpen = !!item.children?.length
+    return <TreeRow key={item.key} depth={depth} open={expanded} selected={item.key === active.key}
+      onToggle={canOpen ? () => toggle(item.key) : undefined}
+      icon={item.icon} label={editor(item) ?? <span>{item.name}</span>} sub={item.type}
+      dataAttr={{ 'data-node': item.key, 'data-sfc-module': item.menu === 'sfc' ? item.name : undefined,
+        'data-equipment-module': item.parentEm }}
+      onClick={() => activate(item)} onDoubleClick={item.execute}
+      onContextMenu={item.menu ? e => context(item, e) : undefined}
+      onKeyDown={e => {
+        if (e.key === 'Enter') openEntry(item)
+        else if (e.key === 'ArrowRight' && canOpen && !expanded) toggle(item.key)
+        else if (e.key === 'ArrowLeft' && expanded) toggle(item.key)
+        else if (e.key === 'ArrowLeft') reveal(entries.get(parents.get(item.key) ?? '') ?? root)
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          const sibling = e.key === 'ArrowUp' ? e.currentTarget.previousElementSibling : e.currentTarget.nextElementSibling
+          if (sibling instanceof HTMLElement) { sibling.click(); sibling.focus() }
+        } else return
+        e.preventDefault()
+      }}>
+      {expanded && item.children?.map(child => renderNode(child, depth + 1))}
+    </TreeRow>
+  }
+  const createControl = (): void => {
+    setTemplate(undefined)
+    setNewModuleEm(target.menu === 'em' ? target.name : undefined)
+    setCreateArea(selectedArea)
+  }
+  const canDelete = target.menu === 'em' || (target.menu === 'module' && !BUILTIN_TAGS.has(target.name))
+  const remove = (): void => {
+    if (!canDelete || !window.confirm('Delete ' + target.name + '?')) return
+    if (target.menu === 'em') deleteEquipmentModule(target.name)
+    else deleteModule(target.name)
+    select(null)
+    activate(entries.get(parents.get(target.key) ?? '') ?? root)
+  }
+  const lookUp = (key: string): void => reveal(entries.get(key) ?? root)
+  const newItems = [
+    { label: 'Area', onClick: newArea },
+    { label: 'Control Module…', onClick: createControl },
+    { label: 'Equipment Module…', onClick: () => setCreateEmArea(selectedArea) }
+  ]
+  const findItem = (): void => setFind('')
+  const closeForm = (): void => {
+    setCreateArea(null)
+    setNewModuleEm(undefined)
+    setTemplate(undefined)
+    const key = useUi.getState().selectedTag
+    if (key && useStore.getState().modules[key] && key !== selectedTag) {
+      setCurrent('mod:' + key)
+      setSetupView('modules')
+    }
+  }
+  const disabled = 'Unavailable for this selection'
   return (
-    <div className="display explorer">
-      <div className="explorer-tree" style={{ width: treeWidth, minWidth: treeWidth, flex: `0 0 ${treeWidth}px` }}>
-        <div className="exp-toolbar">
-          <button className="tbtn sm" onClick={() => setCreateArea((v) => (v ? null : areas[0]))}>
-            {createArea ? '✕ Cancel' : '＋ New Module'}
-          </button>
-          <button className="tbtn sm" onClick={newArea}>New Area</button>
-          <span className="exp-hint">right-click an Area → New ▸ Control Module / Equipment Module</span>
-        </div>
-        {createArea && (
-          <NewModuleForm
-            initialArea={createArea}
-            initialEquipment={newModuleEm}
-            onDone={() => {
-              setCreateArea(null)
-              setNewModuleEm(undefined)
-            }}
-          />
-        )}
-        {createEmArea && (
-          <NewEquipmentModuleForm initialArea={createEmArea} onDone={() => setCreateEmArea(null)} />
-        )}
-        <div className="exp-node exp-cell" onClick={() => toggle('SETUP')}>
-          <span className="exp-caret">{open.SETUP === false ? '▸' : '▾'}</span>
-          <b>Setup</b>
-        </div>
-        {open.SETUP !== false && <>
-          <div className={'exp-node exp-area' + (setupView === 'namedSets' && !selectedNamedSet ? ' sel' : '')}
-            onClick={() => { setSetupView('namedSets'); setSelectedNamedSet(null) }}
-            onContextMenu={e => {
-              e.preventDefault(); setSetupView('namedSets'); setSelectedNamedSet(null)
-              setMenu({ x: e.clientX, y: e.clientY, kind: 'namedSets', target: 'Named Sets' })
-            }}>
-            <b>Named Sets</b>
-          </div>
-          {Object.keys(namedSets).map(name => <div key={name}
-            className={'exp-node exp-mod nested' + (setupView === 'namedSets' && selectedNamedSet === name ? ' sel' : '')}
-            onClick={() => { setSetupView('namedSets'); setSelectedNamedSet(name) }}
-            onDoubleClick={() => setNamedSetPropertiesRequest(previous => ({ name, serial: (previous?.serial ?? 0) + 1 }))}
-            onContextMenu={e => {
-              e.preventDefault(); setSetupView('namedSets'); setSelectedNamedSet(name)
-              setMenu({ x: e.clientX, y: e.clientY, kind: 'namedSet', target: name })
-            }}>
-            <b>{name}</b>
-          </div>)}
-          <div className={'exp-node exp-area' + (setupView === 'alarmTypes' && !selectedAlarmType ? ' sel' : '')}
-            onClick={() => setSetupView('alarmTypes')}>
-            <b>Alarm Types</b>
-          </div>
-          {Object.keys(customAlarmTypes).map(name => <div key={name}
-            className={'exp-node exp-mod nested' + (setupView === 'alarmTypes' && selectedAlarmType === name ? ' sel' : '')}
-            onClick={() => { setSetupView('alarmTypes'); setSelectedAlarmType(name) }}>
-            <b>{name}</b>
-          </div>)}
-          <div className={'exp-node exp-area' + (setupView === 'conditionAlarms' && !selectedConditionAlarm ? ' sel' : '')}
-            onClick={() => setSetupView('conditionAlarms')}>
-            <b>Condition Alarms</b>
-          </div>
-          {Object.keys(conditionDelayAlarms).map(name => <div key={name}
-            className={'exp-node exp-mod nested' + (setupView === 'conditionAlarms' && selectedConditionAlarm === name ? ' sel' : '')}
-            onClick={() => { setSetupView('conditionAlarms'); setSelectedConditionAlarm(name) }}>
-            <b>{name}</b>
-          </div>)}
-          <div className="exp-node exp-area"><b>Security</b></div>
-          {([['securityParameter', 'Parameter Security'], ['securityField', 'Field Security'], ['securityFunction', 'Function Security']] as const).map(([view, label]) =>
-            <div key={view} className={'exp-node exp-mod nested' + (setupView === view ? ' sel' : '')}
-              onClick={() => setSetupView(view)}>
-              <b>{label}</b>
-            </div>)}
-          {signaturesEnabled && <div className={'exp-node exp-area' + (setupView === 'signatures' ? ' sel' : '')}
-            onClick={() => setSetupView('signatures')}>
-            <b>Electronic Signatures</b>
-          </div>}
-          <div className={'exp-node exp-area' + (setupView === 'alarmPriorities' ? ' sel' : '')}
-            onClick={() => setSetupView('alarmPriorities')}>
-            <b>Alarm Priorities</b>
-          </div>
-          <div className={'exp-node exp-area' + (setupView === 'hierarchy' ? ' sel' : '')}
-            onClick={() => setSetupView('hierarchy')}>
-            <b>Equipment Hierarchy</b>
-          </div>
-          <div className={'exp-node exp-area' + (setupView === 'export' ? ' sel' : '')}
-            onClick={() => setSetupView('export')}>
-            <b>Export / Import</b>
-          </div>
-        </>}
-        <div className="exp-node exp-cell" onClick={() => toggle('PROPLUS')}>
-          <span className="exp-caret">{open.PROPLUS === false ? '▸' : '▾'}</span><b>ProfessionalPLUS (simulated)</b>
-        </div>
-        {open.PROPLUS !== false && <button className={'exp-node exp-area' + (setupView === 'licensing' ? ' sel' : '')}
-          onClick={() => setSetupView('licensing')}>Licensing Properties</button>}
-        <div
-          className="exp-node exp-cell"
-          onContextMenu={e => {
-            e.preventDefault()
-            setMenu({ x: e.clientX, y: e.clientY, kind: 'strategies', target: 'Control Strategies' })
-          }}
-        >
-          <b>Control Strategies</b>
-        </div>
-        {areas.map((area) => {
-            const mods = list.filter((m) => m.area === area)
-            const ems = Object.values(equipment).filter((em) => em.area === area)
-            const areaSfcs = Object.values(sfcs).map(sfc => ({
-              ...sfc, ...sfcConfiguredMetadata(sfc, sfcLifecycles[sfc.name])
-            })).filter(sfc => sfc.area === area)
-            const unassignedSfcs = areaSfcs.filter(sfc => !sfc.equipmentModule ||
-              !equipment[sfc.equipmentModule] || equipment[sfc.equipmentModule].area !== area)
-            const unassigned = mods.filter((m) => !m.equipmentModule || !equipment[m.equipmentModule])
-            const renderEm = (em: EquipmentModule): JSX.Element => {
-                      const emKey = `EM:${em.tag}`
-                      const emMods = mods.filter((m) => m.equipmentModule === em.tag)
-                      const emSfcs = areaSfcs.filter(sfc => sfc.equipmentModule === em.tag)
-                      return (
-                        <div key={em.tag}>
-                          <div
-                            className="exp-node exp-em"
-                            onClick={() => toggle(emKey)}
-                            onContextMenu={(e) => {
-                              e.preventDefault()
-                              setMenu({ x: e.clientX, y: e.clientY, kind: 'em', target: em.tag })
-                            }}
-                          >
-                            <span className="exp-caret">{open[emKey] ? '▾' : '▸'}</span>
-                            <ModuleIcon kind="equipment" />
-                            {em.tag}
-                            <span className="exp-sub">
-                              {em.description} · {emMods.length + emSfcs.length} modules
-                            </span>
-                          </div>
-                          {open[emKey] && <>
-                            {emMods.map((m) => renderModuleRow(m, true))}
-                            {emSfcs.map(sfc => renderSfcRow(sfc, true))}
-                          </>}
-                        </div>
-                      )
-            }
-            return (
-              <div key={area}>
-                <div
-                  className="exp-node exp-area"
-                  onClick={() => toggle(area)}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    setMenu({ x: e.clientX, y: e.clientY, kind: 'area', target: area })
-                  }}
-                >
-                  <span className="exp-caret">{open[area] ? '▾' : '▸'}</span>
-                  <ModuleIcon kind="area" />
-                  {editingArea?.original === area ? (
-                    <input
-                      aria-label="Area name"
-                      className="exp-area-editor"
-                      autoFocus
-                      value={editingArea.value}
-                      onFocus={e => e.target.select()}
-                      onClick={e => e.stopPropagation()}
-                      onChange={e => setEditingArea({ original: area, value: e.target.value })}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          finishAreaRename()
-                        } else if (e.key === 'Escape') setEditingArea(null)
-                      }}
-                    />
-                  ) : <span className="exp-area-name" title={area}>{AREA_LABEL[area] ?? area}</span>}
-                  <span className="exp-sub">{mods.length + areaSfcs.length} modules</span>
-                </div>
-                {open[area] && (
-                  <>
-                    {Object.values(processCells).filter((cell) => cell.area === area).map((cell) => {
-                      const cellKey = `CELL:${cell.name}`
-                      return (
-                        <div key={cell.name}>
-                          <div className="exp-node exp-cell" onClick={() => toggle(cellKey)} title={cell.description}>
-                            <span className="exp-caret">{open[cellKey] === false ? '▸' : '▾'}</span>
-                            <ModuleIcon kind="cell" />
-                            <b>{cell.name}</b>
-                            <span className="exp-sub">Process Cell</span>
-                          </div>
-                          {open[cellKey] !== false && Object.values(units).filter((unit) => unit.cell === cell.name).map((unit) => {
-                            const unitKey = `UNIT:${unit.name}`
-                            const unitEms = ems.filter((em) => em.unit === unit.name)
-                            return (
-                              <div key={unit.name}>
-                                <div className="exp-node exp-em" onClick={() => toggle(unitKey)} title={unit.description}>
-                                  <span className="exp-caret">{open[unitKey] === false ? '▸' : '▾'}</span>
-                                  <ModuleIcon kind="equipment" />
-                                  <b>{unit.name}</b>
-                                  <span className="exp-sub">Unit · {unitEms.length} equipment module(s)</span>
-                                </div>
-                                {open[unitKey] !== false && unitEms.map((em) => renderEm(em))}
-                              </div>
-                            )
-                          })}
-                        </div>
-                      )
-                    })}
-                    {ems.filter((em) => !em.unit || !units[em.unit]).map((em) => renderEm(em))}                    {(unassigned.length > 0 || unassignedSfcs.length > 0) && (
-                      <div>
-                        <div className="exp-node exp-em unassigned">
-                          <span className="exp-caret">▾</span>
-                          <ModuleIcon kind="unassigned" />
-                          (Unassigned)
-                          <span className="exp-sub">{unassigned.length + unassignedSfcs.length} modules</span>
-                        </div>
-                        {unassigned.map((m) => renderModuleRow(m, true))}
-                        {unassignedSfcs.map(sfc => renderSfcRow(sfc, true))}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            )
-          })}
+    <div className="display explorer dvx" onKeyDown={e => {
+      if (e.key === 'F1') { e.preventDefault(); setHelp(true) }
+      if (e.key === 'Escape') setMenu(null)
+      if (e.ctrlKey && e.key === 'f') { e.preventDefault(); findItem() }
+    }}>
+      <div className="dvx-title"><DvIcon kind="database" /><span>Exploring DeltaV</span></div>
+      <DvMenuBar menus={[
+        { label: 'File', items: [
+          { label: 'New', submenu: newItems },
+          { label: 'Export / Import…', onClick: () => lookUp('export') },
+          { label: 'Exit', onClick: () => useWindows.getState().close('explorer') }
+        ] },
+        { label: 'Edit', items: [
+          { label: 'Find…', onClick: findItem },
+          { label: 'Rename', disabled: target.menu !== 'area' ? disabled : undefined, onClick: () => {
+            reveal(target); setEditingArea({ original: target.name, value: target.name })
+          } },
+          { label: 'Delete', disabled: canDelete ? undefined : disabled, onClick: remove }
+        ] },
+        { label: 'View', items: [
+          { label: 'Up One Level', onClick: () => lookUp(parents.get(current) ?? 'root') },
+          { label: 'Control Strategies', onClick: () => lookUp('strategies') },
+          { label: 'Physical Network', onClick: () => lookUp('network') },
+          { label: 'Collapse All', onClick: () => { setOpen({ root: true }); activate(root) } }
+        ] },
+        { label: 'Object', items: [
+          { label: 'New', submenu: newItems },
+          { label: 'Open', onClick: () => openEntry(target) },
+          { label: 'Properties…', onClick: () => reveal(target) },
+          { label: 'Open Faceplate', disabled: target.menu !== 'module' ? disabled : undefined,
+            onClick: () => openFaceplate(target.name) }
+        ] },
+        { label: 'Applications', items: [
+          { label: 'Control Studio', onClick: () => target.menu === 'module' ? openStudio(target.name) : navigate('studio') },
+          { label: 'Batch Operator', onClick: () => navigate('batch') },
+          { label: 'SFC Charts', onClick: () => navigate('sfc') },
+          { label: 'Display Builder', onClick: () => navigate('builder') },
+          { label: 'Event Journal', onClick: () => navigate('journal') }
+        ] },
+        { label: 'Tools', items: [
+          { label: 'User Manager', onClick: () => navigate('users') },
+          { label: 'System Preferences', onClick: () => navigate('system') },
+          { label: 'I/O Configuration', onClick: () => navigate('hardware') }
+        ] },
+        { label: 'Help', items: [{ label: 'Using Explorer', onClick: () => setHelp(true) }] }
+      ]} />
+      <div className="dvx-toolbar">
+        <button className="dvx-address" onClick={findItem} title="Find a container or module">
+          {active.icon}<span>{active.name}</span><span className="dvx-address-arrow">▾</span>
+        </button>
+        <DvToolButton label="New Area" icon="newArea" onClick={newArea} />
+        <DvToolButton label="New Control Module" icon="newModule" onClick={createControl} />
+        <DvToolButton label="New Equipment Module" icon="newEm" onClick={() => setCreateEmArea(selectedArea)} />
+        <span className="dvx-tsep" />
+        <DvToolButton label="Cut" icon="cut" disabled />
+        <DvToolButton label="Copy" icon="copy" disabled />
+        <DvToolButton label="Paste" icon="paste" disabled />
+        <span className="dvx-tsep" />
+        <DvToolButton label="Delete" icon="delete" disabled={!canDelete} onClick={remove} />
+        <span className="dvx-tsep" />
+        <button className="dvx-tool" aria-label="Control Studio" title="Control Studio"
+          onClick={() => target.menu === 'module' ? openStudio(target.name) : navigate('studio')}>
+          <ModuleIcon kind="control" size={16} />
+        </button>
+        <DvToolButton label="Find" icon="find" onClick={findItem} />
+        <span className="dvx-tsep" />
+        <DvToolButton label="Large Icons" icon="large" disabled />
+        <DvToolButton label="Small Icons" icon="small" disabled />
+        <DvToolButton label="List" icon="list" disabled />
+        <DvToolButton label="Details" icon="details" pressed />
+        <span className="dvx-tsep" />
+        <DvToolButton label="Lock Key (User Manager)" icon="lockKey" onClick={() => navigate('users')} />
+        <span className="dvx-tsep" />
+        <DvToolButton label="I/O Configuration" icon="ioConfig" onClick={() => navigate('hardware')} />
       </div>
-
-      <PaneResizer axis="x" sign={1} value={treeWidth} min={300} max={960}
-        onChange={setTreeWidth} label="Resize explorer tree" />
-      <div className="explorer-detail">
+      <div className="dvx-panes">
+        <div className="explorer-tree" style={{ flex: '0 0 min(' + treeWidth + 'px, 64%)' }}>
+          <div className="dvx-pane-head">All Containers</div>
+          <div className="dvx-tree" role="tree" aria-label="All Containers">
+            {renderNode(root, 0)}
+          </div>
+        </div>
+        <PaneResizer axis="x" sign={1} value={treeWidth} min={180} max={960}
+          onChange={setTreeWidth} label="Resize explorer tree" />
+        <div className="explorer-detail">
+          <div className="dvx-pane-head">Contents of '{active.name}'</div>
+          <div className="dvx-detail-body">
+          {active.children && !active.view ? (
+            <div className="dvx-contents">
+              {active.key === 'network' && <div className="dvx-actions">
+                <button className="tbtn sm" onClick={() => navigate('hardware')}>Open Physical Network</button>
+              </div>}
+              {active.key === 'recipes' && <div className="dvx-actions">
+                <button className="tbtn sm" onClick={() => navigate('batch')}>Open Batch Operator</button>
+              </div>}
+              <ContentsList key={active.key} empty="This container is empty."
+                rows={active.children.map(item => ({
+                  key: item.key, name: item.name, type: item.type, icon: item.icon,
+                  onClick: () => setPicked(item.key), onOpen: () => openEntry(item),
+                  onContextMenu: item.menu ? e => context(item, e) : undefined
+                }))}
+                extraColumn={active.area ? { title: 'Status', value: row => {
+                  const m = modules[row.name]
+                  const alarm = m && moduleAlarm(m.tag, alarms)
+                  const status = m && statusText(m)
+                  return status ? <span style={{ color: status.color }}>
+                    {status.text} {alarm && <b className={'exp-alm ' + alarm.priority.toLowerCase()}>●</b>}
+                  </span> : sfcs[row.name]?.status
+                } } : undefined}
+              />
+            </div>
+          ) : active.execute && !active.menu ? (
+            <div className="dvx-actions">
+              <button className="tbtn sm" onClick={active.execute}>
+                {active.key.startsWith('ctl:') ? 'Open Physical Network' :
+                  active.key.startsWith('recipe:') ? 'Open Batch Operator' : 'New Control Module…'}
+              </button>
+              <span>{active.type}</span>
+            </div>
+          ) : <>
+          {(active.menu === 'module' || active.menu === 'sfc') &&
+            <DownloadStatusIndicator tag={active.name} controls />}
         {setupView === 'alarmPriorities' ? <AlarmPrioritiesPanel /> : setupView === 'hierarchy' ? <HierarchyPanel /> : setupView === 'licensing' ? <LicensingProperties /> : setupView === 'export' ? (
           <ExportImportPanel initialNamedSet={selectedNamedSet} />
         ) : setupView === 'signatures' ? (
@@ -462,8 +535,39 @@ export function ExplorerDisplay(): JSX.Element {
         ) : (
           <ModuleProperties module={selected} onStudio={() => openStudio(selected.tag)} onFaceplate={() => openFaceplate(selected.tag)} />
         )}
+          </>}
+          </div>
+        </div>
       </div>
-
+      <div className="dvx-status"><span>For Help, press F1</span><span>{root.name}</span></div>
+      {createArea && <SimulatorDialog label="New Control Module" className="dvx-dialog" onClose={closeForm}>
+        <NewModuleForm initialArea={createArea} initialEquipment={newModuleEm} initialTemplate={template}
+          onDone={closeForm} />
+      </SimulatorDialog>}
+      {createEmArea && <SimulatorDialog label="New Equipment Module" className="dvx-dialog"
+        onClose={() => setCreateEmArea(null)}>
+        <NewEquipmentModuleForm initialArea={createEmArea} onDone={() => setCreateEmArea(null)} />
+      </SimulatorDialog>}
+      {find !== null && <SimulatorDialog label="Find" className="dvx-dialog" onClose={() => setFind(null)}>
+        <label>Find in BatchLive
+          <input autoFocus type="search" value={find} onChange={e => setFind(e.target.value)} />
+        </label>
+        <div className="dvx-find">
+          {[...entries.values()].filter(item => (item.name + ' ' + item.type).toLowerCase()
+            .includes(find.toLowerCase())).map(item =>
+            <button key={item.key} onClick={() => { setFind(null); reveal(item) }}>
+              {item.icon} {item.name} ? {item.type}
+            </button>)}
+        </div>
+        <button className="tbtn sm" onClick={() => setFind(null)}>Close</button>
+      </SimulatorDialog>}
+      {help && <SimulatorDialog label="Using Explorer" className="dvx-dialog" onClose={() => setHelp(false)}>
+        <h3>Exploring DeltaV</h3>
+        <p>Select a container to see its contents. Expand a branch with + or double-click it.</p>
+        <p>Double-click a control module for Control Studio. Right-click for its faceplate or properties.</p>
+        <p>Press Ctrl+F to find an item. Choose a Library template to create a module in a site area.</p>
+        <button className="tbtn sm" onClick={() => setHelp(false)}>Close</button>
+      </SimulatorDialog>}
       {menu && (
         <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
           {menu.kind === 'namedSets' ? (
@@ -480,13 +584,13 @@ export function ExplorerDisplay(): JSX.Element {
                 setNamedSetPropertiesRequest(previous => ({ name: menu.target, serial: (previous?.serial ?? 0) + 1 }))
                 setMenu(null)
               }}>Properties...</button>
-              <button className="ctx-item" onClick={() => { setSetupView('export'); setMenu(null) }}>Export...</button>
+              <button className="ctx-item" onClick={() => { lookUp('export'); setMenu(null) }}>Export...</button>
             </>
           ) : menu.kind === 'strategies' ? (
             <>
               <div className="ctx-label">Control Strategies</div>
               <button className="ctx-item" onClick={newArea}>New Area</button>
-              <button className="ctx-item" onClick={() => { setSetupView('export'); setMenu(null) }}>Export...</button>
+              <button className="ctx-item" onClick={() => { lookUp('export'); setMenu(null) }}>Export...</button>
             </>
           ) : menu.kind === 'area' ? (
             <>
@@ -504,7 +608,7 @@ export function ExplorerDisplay(): JSX.Element {
                   setMenu(null)
                 }}
               >
-                Control Module…
+                Control Module?
               </button>
               <button
                 className="ctx-item ctx-sub"
@@ -513,7 +617,7 @@ export function ExplorerDisplay(): JSX.Element {
                   setMenu(null)
                 }}
               >
-                Equipment Module…
+                Equipment Module?
               </button>
             </>
           ) : menu.kind === 'sfc' ? (
@@ -533,12 +637,12 @@ export function ExplorerDisplay(): JSX.Element {
                   setMenu(null)
                 }}
               >
-                New ▸ Control Module…
+                New ▸ Control Module?
               </button>
               <button
                 className="ctx-item danger"
                 onClick={() => {
-                  deleteEquipmentModule(menu.target)
+                  remove()
                   setMenu(null)
                 }}
               >
@@ -566,12 +670,12 @@ export function ExplorerDisplay(): JSX.Element {
               >
                 Open Faceplate
               </button>
+              <button className="ctx-item" onClick={() => setMenu(null)}>Properties…</button>
               {!BUILTIN_TAGS.has(menu.target) && (
                 <button
                   className="ctx-item danger"
                   onClick={() => {
-                    deleteModule(menu.target)
-                    select(null)
+                    remove()
                     setMenu(null)
                   }}
                 >
@@ -811,11 +915,13 @@ function NewModuleForm({
   onDone,
   initialArea,
   initialEquipment,
+  initialTemplate,
   openCreated = false
 }: {
   onDone: () => void
   initialArea: string
   initialEquipment?: string
+  initialTemplate?: PaletteItem
   openCreated?: boolean
 }): JSX.Element {
   const createModule = useStore((s) => s.createModule)
@@ -825,9 +931,9 @@ function NewModuleForm({
   const equipment = useStore((s) => s.equipment)
   const select = useUi((s) => s.select)
   const [tag, setTag] = useState('')
-  const [type, setType] = useState<ModuleType>('PID')
+  const [type, setType] = useState<ModuleType>(initialTemplate?.create.type ?? 'PID')
   const [algorithm, setAlgorithm] = useState<'FBD' | 'SFC'>('FBD')
-  const [fbType, setFbType] = useState<FbBlockType>('ADD')
+  const [fbType, setFbType] = useState<FbBlockType>(initialTemplate?.create.type === 'FB' ? initialTemplate.create.fbType : 'ADD')
   const [description, setDescription] = useState('')
   const [area, setArea] = useState(initialArea)
   const [em, setEm] = useState(initialEquipment ?? '')
