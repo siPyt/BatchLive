@@ -13,14 +13,20 @@ import { useBatchUi } from '../ui/batchUi'
 import { useExecUi } from '../ui/executiveUi'
 import { useUi } from '../ui/uiStore'
 
-const stores = {
+const sections = ['plant', 'library', 'equipment', 'batch', 'executive', 'campaigns', 'historian', 'versions', 'pictures', 'colors'] as const
+type Section = typeof sections[number]
+interface ProjectStore {
+  getInitialState: () => object
+  getState: () => object
+  setState: (patch: object) => void
+}
+
+const stores: Record<Section, ProjectStore> = {
   plant: useStore, library: useLibrary, equipment: useEm, batch: useBatch,
   executive: useExecutive, campaigns: useCampaigns, historian: useHistorian,
   versions: useVc, pictures: usePictures, colors: useFlowColors
 }
 
-type Section = keyof typeof stores
-const sections = Object.keys(stores) as Section[]
 type SavedProject = {
   format: 'BatchLive/1'
   savedAt: string
@@ -96,8 +102,7 @@ export function restoreProject(saved: SavedProject): void {
   restoreSimulationBaseline(useStore.getState())
   for (const section of sections) {
     if (section === 'plant') continue
-    const store: { setState: (patch: object) => void } = stores[section]
-    store.setState(data[section])
+    stores[section].setState(data[section])
   }
   closeEditors()
 }

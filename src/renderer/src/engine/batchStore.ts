@@ -307,7 +307,7 @@ function readModule(path: string): Value {
     if (p === 'CAS_SP') return remote?.casSp ?? (cmd ? (two ? (m.type === 'VALVE' && m.bulk ? 2 : 1) : 1) : 0)
     if (p === 'MODE' || p === 'DC1/MODE') return remote?.mode ?? 'AUTO'
     if (p === 'PV' || p === 'PV_D' || p === 'DC1/PV_D') return m.dcState.startsWith('GOING') ? (two ? 3 : 2) : open ? (two ? (m.type === 'VALVE' && m.bulk ? 2 : 1) : 1) : 0
-    if (p === 'SP_D' || p === 'DC1/SP_D') return cmd ? 1 : 0
+    if (p === 'SP_D' || p === 'DC1/SP_D') return cmd ? (m.type === 'VALVE' && m.twoStage && m.bulk ? 2 : 1) : 0
   } else if (m.type === 'AI') {
     if (['PV', 'OUT', 'AI1/PV', 'AI1/OUT'].includes(p)) return m.pv
   } else if (m.type === 'PID') {
@@ -370,7 +370,7 @@ function writeModule(path: string, value: Value): void {
     } else if (sp.param === 'SP_D') {
       if (cur.mode !== 'AUTO' && cur.mode !== 'MAN') throw new EvalError(`${m.tag} SP_D can be written in AUTO only (mode is ${cur.mode})`)
       const on = toNum(value) !== 0
-      useStore.setState(s => ({ modules: { ...s.modules, [m.tag]: m.type === 'VALVE' ? { ...m, commandedOpen: on } : { ...m, commanded: on } } }))
+      useStore.setState(s => ({ modules: { ...s.modules, [m.tag]: m.type === 'VALVE' ? { ...m, commandedOpen: on, ...(m.twoStage ? { bulk: toNum(value) === 2 } : {}) } : { ...m, commanded: on } } }))
       return
     } else throw new EvalError(`${m.tag}/${sp.param} cannot be written`)
     applyRemote(m.tag)

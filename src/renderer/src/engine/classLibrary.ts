@@ -58,6 +58,7 @@ export interface AlarmDef {
 export interface Wire { from: string; to: string }
 
 export interface ModuleDefinition {
+  notes?: string[]
   description: string
   primaryDisplay: string
   detailDisplay: string

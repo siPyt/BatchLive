@@ -86,9 +86,19 @@ function buildOperation() {
 
 test('instantiate, rename, assign and download a library module, then open its class in Studio', () => {
   const ai = done(lib.createClassFromTemplate('ANALOG', 'General'))
+  const copy = done(lib.copyClass(ai, 'General', 'ANALOG_COPY'))
+  assert.notEqual(useLibrary.getState().classes[copy].definition, useLibrary.getState().classes[ai].definition)
+  done(lib.deleteClass(copy))
   const instance = done(lib.createInstance(ai, useStore.getState().areas[0]))
   const tag = done(lib.renameInstance(instance, 'TI_SAND'))
   assert.equal(useStore.getState().modules[instance], undefined)
+  done(lib.setOverride(tag, 'AI1/HI_LIM', 78))
+  done(lib.editDraft(ai, d => { d.blocks.AI1.params.LO_LIM.value = 7 }))
+  done(lib.saveClass(ai))
+  const instanceDef = engine('libraryStore').instanceDefinition(tag)
+  assert.equal(instanceDef.blocks.AI1.params.LO_LIM.value, 7)
+  assert.equal(instanceDef.blocks.AI1.params.HI_LIM.value, 78)
+  assert.equal(lib.deleteClass(ai).ok, false)
   done(lib.assignModule(tag, 'CTLR-01'))
   assert.deepEqual(done(lib.downloadModule(tag)).downloaded, [tag])
   useUi.getState().openStudio(tag)
@@ -159,6 +169,14 @@ test('monitor a custom batch through hold, restart, completion, duplicate reject
   done(x.batchCommand('OTHER', 'ABORT'))
   advance(8)
   assert.equal(status('OTHER'), 'ABORTED')
+  done(hist.addComment('QA_RUN', 'QA review'))
+  assert.ok(done(hist.compare('QA_RUN', 'OTHER')).length)
+  done(hist.createArchive('QA_HISTORY', 'C:\\Archive'))
+  assert.equal(hist.archiveBatch('QA_RUN', 'QA_HISTORY').ok, false)
+  done(x.removeBatch('QA_RUN'))
+  advance(2)
+  done(hist.archiveBatch('QA_RUN', 'QA_HISTORY'))
+  assert.ok(useHistorian.getState().archives.QA_HISTORY.batches.QA_RUN)
 })
 
 test('campaign runs two lots automatically on one unit', () => {
@@ -180,6 +198,14 @@ test('version control requires a server reconnect before check-out and check-in'
   assert.ok(vc.isCheckedOut(key))
   done(vc.checkIn(key, 'Approved'))
   assert.equal(vc.isCheckedOut(key), null)
+  done(vc.setLabel(key, 'BASELINE', 'Initial operation'))
+  done(vc.createSnapshot('INITIAL'))
+  done(vc.setAuthorization(true, [{ name: 'Review', lock: '' }], false))
+  assert.equal(vc.isAuthorized('RUN_FEED'), false)
+  done(vc.sign('RUN_FEED', 'Review', true, 'Ready'))
+  assert.equal(vc.isAuthorized('RUN_FEED'), true)
+  done(vc.checkOut(key))
+  done(vc.undoCheckOut(key))
 })
 
 test('checkpoint restores a running recipe paused and clears project data on New', () => {
@@ -208,4 +234,61 @@ test('checkpoint restores a running recipe paused and clears project data on New
   useStore.setState({ signaturePending: [] })
   useSecurity.setState({ locked: true })
   assert.throws(() => restoreProject(saved), /Can Configure/)
+})
+
+test('state EM confirms its mode before requesting BULK and waits for physical feedback', () => {
+  const cat = done(em.newCategory(null))
+  const emName = done(em.newClass(cat, 'FEED_EM', 'State driven', 'EM_COMMAND'))
+  const child = done(em.addChild(emName, '2STAGE_VALVE'))
+  done(em.editDraft(emName, d => {
+    d.items = [
+      { name: 'POSITION', write: child + '/CAS_SP.CV', readback: child + '/PV_D.CV', sequence: 2 },
+      { name: 'MODE', write: child + '/MODE.TARGET', readback: child + '/MODE.ACTUAL', sequence: 1 }
+    ]
+    d.states['1'] = { MODE: 'CAS', POSITION: 'BULK' }
+    d.stateParams = { '1': { cfmMaxTime: 12, cfmMinTime: 1, enabled: true } }
+  }))
+  done(em.saveClass(emName))
+  const cell = done(b.createProcessCell(done(b.newProcessCellClass('General')), 'FEED'))
+  const cls = done(b.newUnitClass('General', 'LINE'))
+  done(b.addModuleBlock(cls, emName, 'Private', false))
+  const unit = done(b.createUnitModule(cls, cell))
+  done(b.setUnitProps(unit, { workInProgress: false }))
+  done(b.assignUnit(unit, 'CTLR-01', true))
+  done(b.downloadUnit(unit, true))
+  const tag = Object.keys(useEm.getState().instances)[0]
+  const device = Object.keys(useEm.getState().cmInstances)[0]
+  done(em.setCommand(tag, 1))
+  assert.equal(useBatch.getState().dc[device].mode, 'CAS')
+  assert.equal(useStore.getState().modules[device].commandedOpen, false)
+  advance(1)
+  assert.equal(useStore.getState().modules[device].bulk, true)
+  advance(90)
+  assert.equal(useEm.getState().runtime[tag].pv, 1, useEm.getState().runtime[tag].error)
+})
+
+test('phase ownership gates manual start, idle reset and unloading', () => {
+  const { unit, phase } = buildUnit()
+  done(b.loadPhase(unit, phase))
+  assert.equal(b.loadPhase(unit, phase).ok, false)
+  assert.equal(done(b.toggleOwner(unit, phase)), 'BATCH')
+  assert.equal(b.command(unit, phase, 'START').ok, false)
+  done(b.toggleOwner(unit, phase))
+  done(b.command(unit, phase, 'START'))
+  assert.equal(b.unloadPhase(unit, phase).ok, false)
+  advance(50)
+  done(b.command(unit, phase, 'RESET'))
+  advance(30)
+  done(b.unloadPhase(unit, phase))
+})
+
+test('capacity of a shared resource holds a competing phase until release', () => {
+  const { acquireBlock } = engine('arbitration')
+  const deployed = { LINE: { participate: true, equipmentId: 1, maxOwners: 1, needed: ['VALVE'] },
+    VALVE: { participate: true, equipmentId: 2, maxOwners: 1, needed: [] } }
+  const owners = { 2: ['LINE_B/TRANSFER'] }
+  assert.match(acquireBlock('LINE', 'LINE_A/FILL', deployed, owners), /VALVE.*LINE_B/)
+  assert.equal(acquireBlock('LINE', 'LINE_B/TRANSFER', deployed, owners), null)
+  owners[2] = []
+  assert.equal(acquireBlock('LINE', 'LINE_A/FILL', deployed, owners), null)
 })

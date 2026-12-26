@@ -275,7 +275,9 @@ interface StoreState extends PlantState {
   removeSerialCard: (cardId: string) => string | null
   configureSerialCard: (cardId: string, patch: Partial<Pick<SerialCardConfig, 'tieback' | 'capacity'>>) => string | null
   configureSerialPort: (cardId: string, port: SerialPortId, patch: Partial<Omit<SerialPortConfig, 'devices'>>) => string | null
-  addSerialDevice: (cardId: string, port: SerialPortId, name: string, address: number) => string | null
+  addSerialDevice: (cardId: string, port: SerialPortId, name: string, address: number, description?: string) => string | null
+  /** Device Properties (p9-17): change the description and the device address. */
+  updateSerialDevice: (cardId: string, port: SerialPortId, name: string, patch: { description?: string; address?: number }) => string | null
   removeSerialDevice: (cardId: string, port: SerialPortId, name: string) => string | null
   saveSerialDataset: (cardId: string, port: SerialPortId, device: string, dataset: SerialDatasetConfig, existingName?: string) => string | null
   removeSerialDataset: (cardId: string, port: SerialPortId, device: string, dataset: string) => string | null
@@ -2231,7 +2233,7 @@ export const useStore = create<StoreState>((set, get) => ({
     return null
   },
 
-  addSerialDevice: (cardId, portId, name, address) => {
+  addSerialDevice: (cardId, portId, name, address, description) => {
     if (!useSecurity.getState().requireLock('CAN_CONFIGURE', `Configure serial card ${cardId}`)) return 'Requires the Can Configure key'
     const card = get().hardware.serialCards?.[cardId]
     if (!card || !SERIAL_PORT_IDS.includes(portId)) return 'Serial card or port does not exist'
@@ -2242,9 +2244,26 @@ export const useStore = create<StoreState>((set, get) => ({
     }
     const port = card.configured.ports[portId]
     const configured = { ...card.configured, ports: { ...card.configured.ports,
-      [portId]: { ...port, devices: { ...port.devices, [name]: { name, address, datasets: {} } } } } }
+      [portId]: { ...port, devices: { ...port.devices, [name]: { name, ...(description ? { description } : {}), address, datasets: {} } } } } }
     set(s => ({ hardware: { ...s.hardware, serialCards: { ...s.hardware.serialCards, [cardId]: { ...card, configured } } }, rev: s.rev + 1 }))
     get().logEvent('CONFIGURE', `${cardId}/${portId}/${name}`, `Serial device added at address ${address}`)
+    return null
+  },
+
+  updateSerialDevice: (cardId, portId, name, patch) => {
+    if (!useSecurity.getState().requireLock('CAN_CONFIGURE', `Configure serial card ${cardId}`)) return 'Requires the Can Configure key'
+    const card = get().hardware.serialCards?.[cardId]
+    const port = card?.configured.ports[portId]
+    const device = port?.devices[name]
+    if (!card || !port || !device) return 'Serial device does not exist'
+    if (patch.address !== undefined && patch.address !== device.address) {
+      if (!Number.isInteger(patch.address) || patch.address < 1 || patch.address > SERIAL_LIMITS.maxAddress) return `Device address must be a whole number from 1 to ${SERIAL_LIMITS.maxAddress}`
+      if (Object.values(port.devices).some(d => d.name !== name && d.address === patch.address)) return `Address ${patch.address} is already used on ${portId}`
+    }
+    const next = { ...device, ...(patch.description !== undefined ? { description: patch.description } : {}), ...(patch.address !== undefined ? { address: patch.address } : {}) }
+    const configured = { ...card.configured, ports: { ...card.configured.ports, [portId]: { ...port, devices: { ...port.devices, [name]: next } } } }
+    set(s => ({ hardware: { ...s.hardware, serialCards: { ...s.hardware.serialCards, [cardId]: { ...card, configured } } }, rev: s.rev + 1 }))
+    get().logEvent('CONFIGURE', `${cardId}/${portId}/${name}`, `Serial device changed: ${JSON.stringify(patch)}`)
     return null
   },
 

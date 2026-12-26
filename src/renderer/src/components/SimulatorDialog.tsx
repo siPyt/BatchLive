@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useSecurity } from '../engine/security'
 
-export function SimulatorDialog({ label, className, onClose, children }: {
-  label: string; className: string; onClose: () => void; children: ReactNode
+export function SimulatorDialog({ label, className, onClose, style, children }: {
+  label: string; className: string; onClose: () => void; style?: React.CSSProperties; children: ReactNode
 }): JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
   const locked = useSecurity(s => s.locked)
@@ -18,7 +18,7 @@ export function SimulatorDialog({ label, className, onClose, children }: {
   useEffect(() => {
     if (locked) { dialog.current?.close(); onClose() }
   }, [locked, onClose])
-  return <dialog ref={dialog} className={className} aria-label={label}
+  return <dialog ref={dialog} style={style} className={className} aria-label={label}
     onCancel={e => { e.preventDefault(); e.stopPropagation(); onClose() }}
     onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}>
     <div className="sim-dialog-titlebar">

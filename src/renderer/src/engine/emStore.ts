@@ -56,7 +56,7 @@ const MODE_WORD: Record<string, string> = { CASCADE: 'CAS', AUTO: 'AUTO', MANUAL
 export interface EmCategory { name: string; parent: string | null }
 export interface EmChild { name: string; className: string }
 export interface EmCommand { value: number; block: string; state: string; maxTime: number; enabled: boolean; sfc: PhaseSfc }
-export interface EmItem { name: string; write: string; readback: string; /** Items grid Sequence column (DeltaV shows 0 by default). Stored only; all items are driven together. */ sequence?: number }
+export interface EmItem { name: string; write: string; readback: string; /** Items grid Sequence column (DeltaV shows 0 by default). Equal sequence numbers run together. */ sequence?: number }
 /** State Parameters tab: one column per named-set state (ENABLED, CFM_MAX_TIME, CFM_MIN_TIME). */
 export interface EmStateParams { enabled: boolean; cfmMaxTime: number; cfmMinTime: number }
 export const DEFAULT_STATE_PARAMS: EmStateParams = { enabled: true, cfmMaxTime: 0, cfmMinTime: 0 }
@@ -85,7 +85,7 @@ export interface EmRuntime {
   target: number
   pv: number
   abortOnNew: boolean
-  running: { value: number; seq: SeqPos | null } | null
+  running: { value: number; seq: SeqPos | null; group?: number } | null
   queued: number | null
   blocks: Record<string, BlockStatus>
   error: string
@@ -518,20 +518,26 @@ function start(tag: string, dep: EmDeployment, rt: EmRuntime, value: number): Em
     const blocks = Object.fromEntries(Object.entries(rt.blocks).map(([b, st]) => [b, st === 'Complete' ? 'Idle' : st])) as Record<string, BlockStatus>
     return { ...next, running: { value, seq: { step: 0, stepTime: 0, executed: [], done: false } }, blocks: { ...blocks, [cmd.block]: 'Running' } }
   }
-  // State driven: write every item's value for the state, then confirm the readbacks.
+  // Issue the lowest sequence first. Each group waits for all its device feedback.
   try {
     if (!io) throw new EvalError('Module I/O is not available')
     const writes = stateWrites(dep, value)
-    for (const w of writes.filter(x => x.mode)) io.write(w.path, w.value)
-    for (const w of writes.filter(x => !x.mode)) io.write(w.path, w.value)
+    const group = writes[0]?.sequence ?? 0
+    issueGroup(io, writes, group)
+    return { ...next, running: { value, seq: null, group } }
   } catch (e) {
     io?.log(tag, `State ${stateName(dep.cls.namedSet, value)} failed: ${(e as Error).message}`)
     return { ...next, running: null, error: (e as Error).message }
   }
-  return { ...next, running: { value, seq: null } }
 }
 
-interface StateWrite { item: string; path: string; value: Value; mode: boolean; readback: string; expect: Value }
+function issueGroup(io: EmIo, writes: StateWrite[], group: number): void {
+  const items = writes.filter(w => w.sequence === group)
+  for (const w of items.filter(x => x.mode)) io.write(w.path, w.value)
+  for (const w of items.filter(x => !x.mode)) io.write(w.path, w.value)
+}
+
+interface StateWrite { sequence: number; item: string; path: string; value: Value; mode: boolean; readback: string; expect: Value }
 export function stateWrites(dep: EmDeployment, value: number): StateWrite[] {
   const row = dep.cls.states[String(value)] ?? {}
   const out: StateWrite[] = []
@@ -546,14 +552,14 @@ export function stateWrites(dep: EmDeployment, value: number): StateWrite[] {
     if (w.param.startsWith('MODE')) {
       const word = MODE_WORD[raw.toUpperCase()] ?? raw.toUpperCase()
       if (!MODE_WORDS.includes(word)) throw new EvalError(`${raw} is not a mode`)
-      out.push({ item: item.name, path: `${tag}/${w.param}`, value: word, mode: true, readback: `${rbTag}/${rb.param}`, expect: word })
+      out.push({ sequence: item.sequence ?? 0, item: item.name, path: `${tag}/${w.param}`, value: word, mode: true, readback: `${rbTag}/${rb.param}`, expect: word })
     } else {
       const dev = CM_DEVICE_CLASSES[dep.cls.children[w.block]?.className ?? '']
       const v = dev ? emIo.current!.named(dev.spSet, raw) : Number(raw)
-      out.push({ item: item.name, path: `${tag}/${w.param}`, value: v, mode: false, readback: `${rbTag}/${rb.param}`, expect: v })
+      out.push({ sequence: item.sequence ?? 0, item: item.name, path: `${tag}/${w.param}`, value: v, mode: false, readback: `${rbTag}/${rb.param}`, expect: v })
     }
   }
-  return out
+  return out.sort((a, b) => a.sequence - b.sequence)
 }
 
 function stepRuntime(tag: string, dep: EmDeployment, rt: EmRuntime, dt: number): EmRuntime {
@@ -567,11 +573,24 @@ function stepRuntime(tag: string, dep: EmDeployment, rt: EmRuntime, dt: number):
   if (dep.cls.algorithm === 'State driven') {
     try {
       const writes = stateWrites(dep, value)
-      const confirmed = writes.every(w => {
+      const group = rt.running.group ?? 0
+      const params = stateParamsOf(dep.cls, value)
+      const confirmed = writes.filter(w => w.sequence === group).every(w => {
         const got = io.read(w.readback)
         return typeof w.expect === 'string' ? String(got).toUpperCase() === w.expect : Number(got) === Number(w.expect)
       })
+      const nextGroup = writes.find(w => w.sequence > group)
+      if (params.cfmMaxTime > 0 && rt.time >= params.cfmMaxTime && (!confirmed || nextGroup || rt.time < params.cfmMinTime)) {
+        const error = 'Confirmation timed out at sequence ' + group
+        io.log(tag, error)
+        return finish({ ...rt, error })
+      }
       if (!confirmed) return rt
+      if (nextGroup) {
+        issueGroup(io, writes, nextGroup.sequence)
+        return { ...rt, running: { ...rt.running, group: nextGroup.sequence } }
+      }
+      if (rt.time < params.cfmMinTime) return rt
       io.log(tag, `A_PV = ${stateName(dep.cls.namedSet, value)}`)
       return finish({ ...rt, pv: value })
     } catch (e) {

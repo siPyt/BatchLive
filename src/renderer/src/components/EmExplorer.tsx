@@ -221,7 +221,7 @@ export function ModuleInstanceRows({ unit, depth, sel, onSelect, onModuleSelect,
             dataAttr={{ 'data-module': ct }} label={label(ct, cb)} sub={`${modules[ct]?.description ?? ''}`}
             drag={{ type: DRAG_MODULE, value: ct }} selected={moduleSelected?.(ct)}
             onClick={() => pickModule(ct)}
-            onDoubleClick={() => useUi.getState().openFaceplate(ct)}
+            onDoubleClick={() => useUi.getState().openStudio(ct)}
             onKeyDown={e => { if (e.key === 'F2') ui.setRenaming({ kind: 'module', name: ct }) }}
             onContextMenu={e => moduleMenu(ct, false, e)} />)}
         </TreeRow>
@@ -230,7 +230,7 @@ export function ModuleInstanceRows({ unit, depth, sel, onSelect, onModuleSelect,
       return <TreeRow key={tag} depth={depth} icon={<ModuleIcon kind="control" size={16} />} dataAttr={{ 'data-module': tag }}
         label={label(tag, block)} sub={modules[tag].description} drag={{ type: DRAG_MODULE, value: tag }} selected={moduleSelected?.(tag)}
         onClick={() => pickModule(tag)}
-        onDoubleClick={() => useUi.getState().openFaceplate(tag)}
+        onDoubleClick={() => useUi.getState().openStudio(tag)}
         onKeyDown={e => { if (e.key === 'F2') ui.setRenaming({ kind: 'module', name: tag }) }}
         onContextMenu={e => moduleMenu(tag, false, e)} />
     })}

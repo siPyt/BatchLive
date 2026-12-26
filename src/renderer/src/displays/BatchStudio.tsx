@@ -48,6 +48,8 @@ interface StudioProps extends BatchWorkspace {
   selection?: string
   notice?: ReactNode
   onNew?: () => void
+  onUndo?: () => void
+  onRedo?: () => void
   onSave?: () => void
   onDiscard?: () => void
   onProperties?: () => void
@@ -164,6 +166,19 @@ export function BatchStudio(props: StudioProps): JSX.Element {
     window.addEventListener('keydown', save)
     return () => window.removeEventListener('keydown', save)
   }, [onSave])
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || useUi.getState().display !== 'studio') return
+      if ((e.target as Element)?.closest?.('input,textarea,select,[contenteditable],dialog') || document.querySelector('dialog[open]')) return
+      const key = e.key.toLowerCase()
+      if (key !== 'z' && key !== 'y') return
+      e.preventDefault()
+      if (key === 'y' || e.shiftKey) props.onRedo?.()
+      else props.onUndo?.()
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [props.onUndo, props.onRedo])
   const visibility = [
     !panes.hier && 'hide-hier', !panes.params && 'hide-params',
     !panes.palette && 'hide-palette', !panes.alarms && 'hide-alarms', panes.grid && 'show-grid'
@@ -179,8 +194,8 @@ export function BatchStudio(props: StudioProps): JSX.Element {
           <span className="cs7-appicon" aria-hidden="true"><i /><i /><i /></span>
           <button type="button" title="Save (Ctrl+S)" aria-label="Save" disabled={!onSave}
             onClick={onSave}><RibbonGlyph name="save" size={14} /></button>
-          <button type="button" disabled aria-label="Undo"><RibbonGlyph name="undo" size={14} /></button>
-          <button type="button" disabled aria-label="Redo"><RibbonGlyph name="redo" size={14} /></button>
+          <button type="button" disabled={!props.onUndo} onClick={props.onUndo} aria-label="Undo"><RibbonGlyph name="undo" size={14} /></button>
+          <button type="button" disabled={!props.onRedo} onClick={props.onRedo} aria-label="Redo"><RibbonGlyph name="redo" size={14} /></button>
           <button type="button" title="Download" aria-label="Quick Download" disabled={!onDownload}
             onClick={onDownload}><RibbonGlyph name="download" size={14} /></button>
         </div>

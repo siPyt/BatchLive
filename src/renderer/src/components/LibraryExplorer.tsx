@@ -171,3 +171,6 @@ export function InstanceContents({ tag }: { tag: string }): JSX.Element {
     {downloading && controller && <ControllerDownloadDialog controller={controller} tag={tag} onClose={() => setDownloading(false)} />}
   </div>
 }
+
+export { DvIcon } from './ExplorerControls'
+export type LibrarySelection = { kind: 'fieldbus' | 'serial'; id: string; label: string }

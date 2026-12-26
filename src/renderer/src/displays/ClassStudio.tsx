@@ -1,3 +1,5 @@
+import { askValue } from '../components/AppNotices'
+import { useDraftHistory } from '../ui/useDraftHistory'
 import { useEffect, useRef, useState } from 'react'
 import { useUi } from '../ui/uiStore'
 import { useStore } from '../engine/store'
@@ -98,8 +100,13 @@ export function ClassStudio(): JSX.Element {
   const d: ModuleDefinition | undefined = readOnly ? (instanceTag ? instanceDefinition(instanceTag) : undefined) : lib.draftOf(className)
   const dirty = !readOnly && !!lib.drafts[className]
 
+  const historyActions = useDraftHistory(cls?.definition, lib.drafts[className], value => {
+    if (!value) useLibrary.getState().discardDraft(className)
+    else useLibrary.setState(s => ({ drafts: { ...s.drafts, [className]: value } }))
+  }, !readOnly)
   const studio = useBatchView()
   const { zoom } = studio
+  const [clipboard, setClipboard] = useState<{ name: string; def: ParamDef } | null>(null)
   const [palOpen, setPalOpen] = useState('Special Items')
   const alarms = useStore(s => s.alarms)
   const [node, selectNode] = useState<Node>({ kind: 'block', name: 'AI1' })
@@ -304,8 +311,33 @@ export function ClassStudio(): JSX.Element {
       ] })
     }
   }))
+  const selectedParam = node.kind === 'param' && d.params[node.name]?.special ? d.params[node.name] : null
+  const copy = (cut: boolean): void => {
+    if (node.kind !== 'param' || !selectedParam) return
+    setClipboard({ name: node.name, def: structuredClone(selectedParam) })
+    if (cut && !readOnly) deleteParam(node.name)
+  }
+  const paste = (): void => {
+    if (!clipboard || readOnly) return
+    const { name, def } = clipboard
+    let next = name
+    for (let i = 1; d.params[next] || d.blocks[next]; i++) next = name.slice(0, 11) + '_' + i
+    const param = structuredClone(def)
+    if (param.special && next !== name) param.special.y = clampY(param.special.y + 52, PARAM_H)
+    if (edit(draft => { draft.params[next] = param })) setNode({ kind: 'param', name: next })
+  }
+  const note = async (index?: number): Promise<void> => {
+    if (readOnly) return
+    const text = await askValue('Diagram text (leave empty to remove)', index === undefined ? '' : d.notes?.[index])
+    if (text === null) return
+    edit(draft => {
+      const notes = draft.notes ??= []
+      if (index !== undefined) notes.splice(index, 1, ...(text.trim() ? [text.trim()] : []))
+      else if (text.trim()) notes.push(text.trim())
+    })
+  }
   const download = readOnly && assigned ? () => setDownloading(true) : undefined
-  return <BatchStudio view={studio} className="class-studio"
+  return <BatchStudio {...historyActions} view={studio} className="class-studio"
     selection={node.kind === 'module' ? undefined : node.name}
     data={{ 'data-class-studio': className, 'data-instance': instanceTag ?? undefined }}
     title={`[${title}] - Control Studio${readOnly ? ' (Read-Only)' : dirty ? ' *' : ''}`}
@@ -320,10 +352,10 @@ export function ClassStudio(): JSX.Element {
     onProperties={() => setModuleProps(true)} onClose={closeStudio}
     home={<>
       <Group label="Clipboard">
-        <Btn glyph="paste" label="Paste" off="Block clipboard operations are not implemented" />
+        <Btn glyph="paste" label="Paste" onClick={paste} off={readOnly || !clipboard ? "Copy an input parameter first" : undefined} />
         <Stack>
-          <Btn glyph="cut" label="Cut" small off="Block clipboard operations are not implemented" />
-          <Btn glyph="copy" label="Copy" small off="Block clipboard operations are not implemented" />
+          <Btn glyph="cut" label="Cut" small onClick={() => copy(true)} off={readOnly || !selectedParam ? "Select an input parameter" : undefined} />
+          <Btn glyph="copy" label="Copy" small onClick={() => copy(false)} off={readOnly || !selectedParam ? "Select an input parameter" : undefined} />
         </Stack>
       </Group>
       <Group label="Module">
@@ -342,7 +374,7 @@ export function ClassStudio(): JSX.Element {
           off={readOnly ? 'Class-based modules are edited through their class' : undefined} />
         <Stack>
           <Btn glyph="custom" label="Custom" small off="Custom diagram objects are not implemented" />
-          <Btn glyph="textBox" label="Text Box" small off="Diagram text boxes are not implemented" />
+          <Btn glyph="textBox" label="Text Box" small onClick={() => void note()} off={readOnly ? "Open the class to edit" : undefined} />
           <Btn glyph="stateItem" label="State Item" small off="State items are not implemented" />
         </Stack>
       </Group>
@@ -405,6 +437,8 @@ export function ClassStudio(): JSX.Element {
           role="img" aria-label={`${className} function block diagram`}
           onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseUp} onMouseDown={() => setNode({ kind: 'module' })}>
           <text x={CANVAS_W / 2} y={20} textAnchor="middle">{d.description}</text>
+          {d.notes?.map((text, i) => <text key={i} x={16} y={44 + 18 * i}
+            style={{ cursor: readOnly ? 'default' : 'text' }} onDoubleClick={() => void note(i)}>{text}</text>)}
           {d.wires.map((w: Wire, i) => {
             const a = pinPosition(d, w.from, pos)
             const b = pinPosition(d, w.to, pos)

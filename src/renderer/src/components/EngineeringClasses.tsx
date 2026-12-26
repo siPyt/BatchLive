@@ -77,6 +77,12 @@ export function EngineeringClasses({ depth, sel, onSelect, units }: Props): JSX.
             onContextMenu={e => { select(); setMenu({ x: e.clientX, y: e.clientY, label: cls.name, items: [
               { label: 'Open with Control Studio', onClick: () => openStudio(cls.name) },
               { label: 'References...', onClick: select },
+              { label: 'Copy As...', onClick: async () => {
+                const next = await askValue('Name for the copy of the saved class', cls.name + '_2')
+                if (!next) return
+                const result = library.copyClass(cls.name, name, next)
+                if (alertResult(result)) onSelect({ t: 'cmClass', name: result.value })
+              } },
               { label: 'Rename...', onClick: async () => {
                 const next = await askValue('Class name', cls.name)
                 if (next) {

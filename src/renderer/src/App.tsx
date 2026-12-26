@@ -1,3 +1,5 @@
+import { FieldbusDialogHost } from './components/FieldbusUi'
+import { SerialDialogHost } from './components/SerialExplorerUi'
 import { BatchDialogHost } from './components/BatchDialogs'
 import { ExecutiveDialogHost } from './components/ExecutiveUi'
 import { VcDialogHost } from './components/VersionControlUi'
@@ -134,6 +136,8 @@ export function App(): JSX.Element {
       <StatusBar />
       <FaceplateHost />
       <BatchWindows />
+      <FieldbusDialogHost />
+      <SerialDialogHost />
       <BatchDialogHost />
       <ExecutiveDialogHost />
       <VcDialogHost />

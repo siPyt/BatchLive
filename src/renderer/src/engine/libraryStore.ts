@@ -66,6 +66,7 @@ interface LibraryState {
   createClassFromTemplate: (template: string, category: string) => Result<string>
   /** Right-click a category > New Control Module Class (Create New, Function Block Diagram). */
   createBlankClass: (category: string, name: string) => Result<string>
+  copyClass: (source: string, category: string, next: string) => Result<string>
   renameClass: (name: string, next: string) => Result<string>
   moveClass: (name: string, category: string) => Result<string>
   deleteClass: (name: string) => Result<string>
@@ -265,6 +266,22 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     if (!requireUnlockedLock('CAN_CONFIGURE', `Create control module class ${name}`)) return fail('Requires the Can Configure key')
     set({ classes: { ...s.classes, [name]: { name, category, template: BLANK_FBD_TEMPLATE, definition: blankDefinition(), revision: 1 } } })
     log(name, `Control Module Class created in ${category} (Function Block Diagram)`)
+    return ok(name)
+  },
+
+  copyClass: (source, category, next) => {
+    const s = get()
+    const cls = s.classes[source]
+    if (!cls) return fail('Select an existing control module class')
+    if (!s.categories[category]) return fail('Select an existing category')
+    const name = next.trim().toUpperCase()
+    const error = libraryNameError(name, 'Class')
+    if (error) return fail(error)
+    if (libraryNameTaken(s, name)) return fail('That name is already used in the library')
+    if (!requireUnlockedLock('CAN_CONFIGURE', `Create control module class ${name}`)) return fail('Requires the Can Configure key')
+    const copy = { ...cls, name, category, definition: cloneDefinition(cls.definition), revision: 1 }
+    set({ classes: { ...s.classes, [name]: copy } })
+    log(name, 'Created from saved class ' + source)
     return ok(name)
   },
 

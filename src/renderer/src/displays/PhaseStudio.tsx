@@ -1,3 +1,4 @@
+import { useDraftHistory } from '../ui/useDraftHistory'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useUi } from '../ui/uiStore'
 import { useBatchUi } from '../ui/batchUi'
@@ -154,6 +155,10 @@ export function PhaseStudio(): JSX.Element {
   const online = useOnline(name)
   const unitClasses = useBatch(s => s.unitClasses)
   const [onlineKey, setOnlineKey] = useState<string | null>(null)
+  const historyActions = useDraftHistory(saved, draft, value => {
+    if (!value) useBatch.getState().discardPhaseDraft(name)
+    else useBatch.setState(s => ({ phaseDrafts: { ...s.phaseDrafts, [name]: value } }))
+  }, true)
   const studio = useBatchView()
   const { zoom } = studio
   const [sel, setSel] = useState<Sel>(null)
@@ -336,7 +341,7 @@ export function PhaseStudio(): JSX.Element {
   const selStep = sel?.k === 'step' && sfc ? sfc.steps[sel.i] : undefined
   const selEdge = sel?.k === 'transition' && sfc && composite !== 'FAIL_MONITOR' ? edgeAt(sfc, { i: sel.i, route: sel.r ?? null }) : undefined
 
-  return <BatchStudio className="class-studio phase-studio" view={studio}
+  return <BatchStudio {...historyActions} className="class-studio phase-studio" view={studio}
     data={{ 'data-phase-studio': name, 'data-composite': composite ?? '' }}
     title={`[${title}${live ? ' [On-Line Mode]' : ''}] - Control Studio${dirty ? ' *' : ''}`}
     detail={live ? `${live.unit}/${live.phase} · ${STATE_LABEL[live.state]}` :

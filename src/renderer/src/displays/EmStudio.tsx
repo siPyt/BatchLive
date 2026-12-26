@@ -1,3 +1,4 @@
+import { useDraftHistory } from '../ui/useDraftHistory'
 import { useEffect, useState } from 'react'
 import { useUi } from '../ui/uiStore'
 import { useStore } from '../engine/store'
@@ -64,6 +65,10 @@ export function EmStudio(): JSX.Element {
   const rt = useEm(s => (instance ? s.runtime[instance] : undefined))
   const assigned = useLibrary(s => (instance ? s.assignments[instance] : undefined))
   const modules = useStore(s => s.modules)
+  const historyActions = useDraftHistory(saved, draft, value => {
+    if (!value) useEm.getState().discardDraft(className)
+    else useEm.setState(s => ({ drafts: { ...s.drafts, [className]: value } }))
+  }, !instance)
   const studio = useBatchView()
   const { zoom } = studio
   const [view, setView] = useState<'Items' | 'State Parameters'>('Items')
@@ -219,7 +224,7 @@ export function EmStudio(): JSX.Element {
   }))
   const selectedTransition = sel?.k === 'transition' ? sfc?.transitions[sel.i] : null
   const editClass = (): void => useUi.getState().openEmStudio(className, null, block)
-  return <BatchStudio view={studio} className="class-studio em-studio"
+  return <BatchStudio {...historyActions} view={studio} className="class-studio em-studio"
     data={{ 'data-em-studio': className, 'data-em-instance': instance ?? '',
       'data-command-block': block ?? '' }}
     title={`[${title}${block ? '/' + block : ''}${online ? ' [On-Line Mode]' : ''}] - Control Studio${dirty ? ' *' : ''}`}
@@ -451,13 +456,13 @@ function ModifyValueDialog({ cls, item, state, onOk, onClose }: { cls: EmClass; 
   </SimulatorDialog>
 }
 
-/** Items ▸ Set Order: the item's Sequence number (stored; the simulator drives all items together). */
+/** Items ▸ Set Order: the item's Sequence number. */
 function SetOrderDialog({ item, onOk, onClose }: { item: EmItem; onOk: (n: number) => void; onClose: () => void }): JSX.Element {
   const [n, setN] = useState(item.sequence ?? 0)
   return <SimulatorDialog className="module-download-dialog dvd" label={`Set Order - ${item.name}`} onClose={onClose}>
     <div className="lib-dlg-fields dvd-panel">
       <label>Sequence:<input aria-label="Sequence" type="number" min={0} step={1} autoFocus value={n} onChange={e => setN(Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>
-      <p className="exp-hint">BatchLive stores the sequence number but drives every item of a state together.</p>
+      <p className="exp-hint">Items with the same sequence run together. The next sequence starts after the group confirms.</p>
     </div>
     <div className="dvd-buttons"><button className="tbtn sm" onClick={() => onOk(n)}>OK</button><button className="tbtn sm" onClick={onClose}>Cancel</button></div>
   </SimulatorDialog>

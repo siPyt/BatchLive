@@ -164,7 +164,7 @@ export function removeH1Card(cardId: string): string | null {
   return null
 }
 
-export function configureH1Port(cardId: string, port: H1PortId, patch: Partial<Pick<H1PortConfig, 'enabled' | 'description' | 'requestedMacrocycleMs' | 'minCdSpacingMs'>>): string | null {
+export function configureH1Port(cardId: string, port: H1PortId, patch: Partial<Pick<H1PortConfig, 'enabled' | 'description' | 'requestedMacrocycleMs' | 'minCdSpacingMs' | 'moduleDriven'>>): string | null {
   if (!allow('CAN_CONFIGURE', `Configure H1 card ${cardId}`)) return denial('Requires the Can Configure key')
   const error = h1PortError(patch)
   if (error) return fail(cardId, error)

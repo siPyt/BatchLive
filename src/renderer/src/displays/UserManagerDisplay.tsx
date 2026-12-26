@@ -1,3 +1,4 @@
+import { DvUserManager } from '../components/DvUserManager'
 import { useState } from 'react'
 import { PasswordPolicyEditor, UserAccountPolicy } from '../components/AccountPolicyPanel'
 import { useStore } from '../engine/store'
@@ -51,6 +52,11 @@ export function UserManagerDisplay(): JSX.Element {
 
   const selUser = selected?.kind === 'user' ? users.find((u) => u.name === selected.name) ?? null : null
   const selGroup = selected?.kind === 'group' ? groups.find((g) => g.name === selected.name) ?? null : null
+  const [classic, setClassic] = useState(false)
+  if (classic) return <div className="display" style={{ display: 'flex', flexDirection: 'column' }}>
+    <div><button className="tbtn sm" onClick={() => setClassic(false)}>User administration</button></div>
+    <DvUserManager />
+  </div>
   const allAreas = Array.from(new Set(Object.values(modules).map((m) => m.area))).sort()
   const report = (error: string | null): void => setMessage(error)
 
@@ -58,6 +64,7 @@ export function UserManagerDisplay(): JSX.Element {
     <div className="display" style={{ display: 'flex', flexDirection: 'column' }}>
       <div className="alarm-list-head">
         <span className="alh-title">DeltaV User Manager</span>
+        <button className="tbtn sm" onClick={() => setClassic(true)}>Users, Groups and Locks...</button>
         <span className="alh-counts">
           Logged on as: <b>{currentUser}</b>
           {!canAdmin && <span style={{ marginLeft: 10, color: 'var(--dv-critical)' }}>(read-only — requires System Admin key)</span>}

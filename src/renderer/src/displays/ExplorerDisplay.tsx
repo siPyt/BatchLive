@@ -1,3 +1,9 @@
+import { useEm } from '../engine/emStore'
+import { useExecutive } from '../engine/executive'
+import { ControllerIo } from '../components/ControllerIo'
+import { type LibrarySelection } from '../components/LibraryExplorer'
+import { FieldbusDetail, DeviceDefinitionRows } from '../components/FieldbusUi'
+import { SerialDetail } from '../components/SerialExplorerUi'
 import { askValue } from '../components/AppNotices'
 import { ClassReferences, EngineeringClasses, CLASS_DRAG, type EngineeringSelection } from '../components/EngineeringClasses'
 import { BatchDetail, ProcessCellRows, DRAG_PCELL_CLASS, DRAG_MODULE, batchLabel, useBatchEnabled } from '../components/BatchExplorer'
@@ -144,6 +150,12 @@ export function ExplorerDisplay(): JSX.Element {
     }
   }
 
+  const [io, setIo] = useState<LibrarySelection | null>(null)
+  const browseIo = (item: LibrarySelection): void => {
+    setPicked(null)
+    setEngineering(null)
+    setIo(item)
+  }
   const [engineering, setEngineering] = useState<EngineeringSelection | null>(null)
   const [controllerDownload, setControllerDownload] = useState<string | null>(null)
   const [objectMenu, setObjectMenu] = useMenu()
@@ -165,10 +177,12 @@ export function ExplorerDisplay(): JSX.Element {
   const recipes = useStore(s => s.recipes)
   const browseEngineering = (item: EngineeringSelection): void => {
     setPicked(null)
+    setIo(null)
     setEngineering(item)
   }
   const activate = (item: Entry): void => {
     setEngineering(null)
+    setIo(null)
     setCurrent(item.key)
     setPicked(null)
     setSetupView(item.view ?? 'modules')
@@ -302,6 +316,10 @@ export function ExplorerDisplay(): JSX.Element {
   const launchStudio = (): void => {
     const ui = useUi.getState()
     if (engineering?.t === 'cmClass') return ui.openClassStudio(engineering.name)
+    if (engineering?.t === 'emInstance') {
+      const instance = useEm.getState().instances[engineering.tag]
+      if (instance) return ui.openEmStudio(instance.className, instance.tag)
+    }
     if (engineering?.t === 'emClass') return ui.openEmStudio(engineering.name)
     if (engineering?.t === 'class' && engineering.cls === 'phase') return ui.openPhaseStudio(engineering.name)
     if (engineering?.t === 'uphase') return ui.openPhaseStudio(engineering.phase)
@@ -328,7 +346,7 @@ export function ExplorerDisplay(): JSX.Element {
   const renderNode = (item: Entry, depth: number): JSX.Element => {
     const expanded = !!open[item.key]
     const hasBatchCell = aum && item.menu === 'area' && Object.values(cells).some(c => c.area === item.area)
-    const canOpen = !!item.children?.length || hasBatchCell || item.key === 'advanced'
+    const canOpen = item.key.startsWith('ctl:') || !!item.children?.length || hasBatchCell || item.key === 'advanced'
     const isController = item.key.startsWith('ctl:')
     return <TreeRow key={item.key} depth={depth} open={expanded} selected={!engineering && item.key === active.key}
       drag={item.template ? { type: TEMPLATE_DRAG, value: item.key }
@@ -393,6 +411,10 @@ export function ExplorerDisplay(): JSX.Element {
         sel={engineering} onSelect={browseEngineering} />}
       {expanded && item.key === 'system' && batch && <RecipesTree depth={depth + 1} selection={treeSelection}
         onSelect={s => browseEngineering(s.sel)} />}
+      {expanded && item.key === 'library' &&
+        <DeviceDefinitionRows depth={depth + 1} selection={io} onSelect={browseIo} />}
+      {expanded && isController &&
+        <ControllerIo controller={item.name} depth={depth + 1} selection={io} onSelect={browseIo} />}
       {expanded && item.key === 'proplus' && batch && <ExecutiveRows depth={depth + 1} selection={treeSelection}
         onSelect={s => browseEngineering(s.sel)} />}
       {expanded && hasBatchCell && <ProcessCellRows area={item.name} depth={depth + 1} sel={batchSel}
@@ -417,7 +439,7 @@ export function ExplorerDisplay(): JSX.Element {
     const result = useLibrary.getState().renameInstance(tag, next)
     if (alertResult(result)) useUi.getState().focusExplorer(result.value)
   }
-  const canDelete = !engineering && (target.menu === 'em' || (target.menu === 'module' && !BUILTIN_TAGS.has(target.name)))
+  const canDelete = !io && !engineering && (target.menu === 'em' || (target.menu === 'module' && !BUILTIN_TAGS.has(target.name)))
   const remove = (): void => {
     if (!canDelete || !window.confirm('Delete ' + target.name + '?')) return
     if (target.menu === 'em') deleteEquipmentModule(target.name)
@@ -558,9 +580,11 @@ export function ExplorerDisplay(): JSX.Element {
         <PaneResizer axis="x" sign={1} value={treeWidth} min={180} max={960}
           onChange={setTreeWidth} label="Resize explorer tree" />
         <div className="explorer-detail">
-          <div className="dvx-pane-head">Contents of '{batchSel ? batchLabel(batchSel) : (engineering && 'name' in engineering && engineering.name) || active.name}'</div>
+          <div className="dvx-pane-head">Contents of '{io ? io.label : batchSel ? batchLabel(batchSel) : (engineering && 'name' in engineering && engineering.name) || active.name}'</div>
           <div className="dvx-detail-body">
-          {batchSel ? <BatchDetail sel={batchSel} onSelect={browseEngineering} />
+          {io?.kind === 'fieldbus' ? <FieldbusDetail id={io.id} />
+            : io?.kind === 'serial' ? <SerialDetail id={io.id} onSelect={browseIo} />
+            : batchSel ? <BatchDetail sel={batchSel} onSelect={browseEngineering} />
             : engineering?.t === 'cmClass' ? <ClassReferences name={engineering.name} />
             : engineering?.t === 'cmCategory' || active.key === 'advanced' ?
               <div className="exp-empty">Expand the library folders. Right-click a category to create a class.
@@ -671,6 +695,15 @@ export function ExplorerDisplay(): JSX.Element {
           <input autoFocus type="search" value={find} onChange={e => setFind(e.target.value)} />
         </label>
         <div className="dvx-find">
+          {engineeringEntries(batch, aum).filter(item => (item.name + ' ' + item.type).toLowerCase()
+            .includes(find.toLowerCase())).map(item =>
+            <button key={item.type + '/' + item.name} onClick={() => {
+              setFind(null)
+              browseEngineering(item.selection)
+              setOpen(o => ({ ...o, library: true, advanced: true }))
+            }}>
+              {item.name} · {item.type}
+            </button>)}
           {[...entries.values()].filter(item => (item.name + ' ' + item.type).toLowerCase()
             .includes(find.toLowerCase())).map(item =>
             <button key={item.key} onClick={() => { setFind(null); reveal(item) }}>
@@ -1343,4 +1376,24 @@ function NewEquipmentModuleForm({
       </div>
     </div>
   )
+}
+
+function engineeringEntries(batch: boolean, aum: boolean): { name: string; type: string; selection: EngineeringSelection }[] {
+  const items: { name: string; type: string; selection: EngineeringSelection }[] = []
+  const add = (values: object, type: string, select: (name: string) => EngineeringSelection): void => {
+    for (const name of Object.keys(values)) items.push({ name, type, selection: select(name) })
+  }
+  add(useLibrary.getState().classes, 'Control Module Class', name => ({ t: 'cmClass', name }))
+  if (aum) {
+    const b = useBatch.getState()
+    add(b.phaseClasses, 'Phase Class', name => ({ t: 'class', cls: 'phase', name }))
+    add(b.pcellClasses, 'Process Cell Class', name => ({ t: 'class', cls: 'pcell', name }))
+    add(b.unitClasses, 'Unit Class', name => ({ t: 'class', cls: 'unit', name }))
+    add(b.processCells, 'Batch Process Cell', name => ({ t: 'cell', name }))
+    add(b.units, 'Unit Module', name => ({ t: 'unit', name }))
+    add(useEm.getState().classes, 'Equipment Module Class', name => ({ t: 'emClass', name }))
+    add(useEm.getState().instances, 'Equipment Module', tag => ({ t: 'emInstance', tag }))
+  }
+  if (batch) add(useExecutive.getState().recipes, 'Executive Recipe', name => ({ t: 'recipe', name }))
+  return items
 }
