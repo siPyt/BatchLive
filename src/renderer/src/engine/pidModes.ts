@@ -34,11 +34,10 @@ export function pidTargetAllowed(m: PidModule, mode: unknown): mode is PidTarget
 
 /** Remote modes appear for configured loops or an explicit MODE.PERMITTED entry. */
 export function pidFaceplateModes(m: PidModule): PidTargetMode[] {
-  return pidPermittedModes(m).filter(mode => {
-    if (mode === 'RCAS' || mode === 'ROUT') return !!m.remote || !!m.permittedModes || mode === m.mode
-    if (mode === 'IMAN') return !!m.permittedModes || mode === m.mode
-    return true
-  })
+  const permitted = pidPermittedModes(m)
+  const buttons: PidTargetMode[] = ['MAN', 'AUTO', 'CAS', 'RCAS', 'ROUT', 'OOS']
+  return buttons.filter(mode => permitted.includes(mode) &&
+    (mode !== 'RCAS' && mode !== 'ROUT' || !!m.remote || !!m.permittedModes || mode === m.mode))
 }
 export function parsePidTargetMode(value: string): PidTargetMode | undefined {
   return PID_TARGET_MODES.find(mode => mode === value.toUpperCase() ||

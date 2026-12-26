@@ -34,14 +34,17 @@ export const DELTAV_APPLICATIONS: DeltaVApplication[] = [
   },
   {
     id: 'explorer', native: 'DeltaV Explorer', role: 'Engineering', display: 'explorer',
-    does: ['Browse Area > Process Cell > Unit > Equipment > Control hierarchy, create modules, Setup (named sets, alarm types, security, signatures, export), Licensing Properties'],
+    does: ['Browse Area > Process Cell > Unit > Equipment > Control hierarchy, find tags and create modules from templates',
+      'Open equipment and control modules in Control Studio, charts in SFC Charts and control module faceplates',
+      'Configure named sets, alarm types, security and signatures, export configuration and inspect Licensing Properties'],
     notSupported: ['Drag-and-drop of modules between units', 'Native Explorer dialogs and the System tree for every node type'],
     keys: ['CAN_CONFIGURE', 'CAN_DOWNLOAD']
   },
   {
     id: 'control-studio', native: 'Control Studio', role: 'Engineering', display: 'studio',
-    does: ['Open modules, edit parameters and alarms, wire function blocks, save, download and go online'],
-    notSupported: ['Clipboard and native palette/filter workflows', 'Unmanaged algorithm lifecycle parity'],
+    does: ['Inspect equipment members, drill down to a control module or chart and return to the owning equipment',
+      'Search the block palette, edit parameters and alarms, wire function blocks, save, download and go online'],
+    notSupported: ['Command-driven and state-driven equipment module class editors', 'Block clipboard and unmanaged algorithm lifecycle parity'],
     keys: ['CAN_CONFIGURE', 'CAN_DOWNLOAD']
   },
   {

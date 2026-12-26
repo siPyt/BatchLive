@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useUi } from '../ui/uiStore'
 import { useStore } from '../engine/store'
 import {
   batchBusy, batchCommandError, PHASE_LOGIC, PROCEDURE,
@@ -35,6 +36,14 @@ export function BatchDisplay(): JSX.Element {
   const recovery = batch.phase?.recovery
   const busy = batchBusy(batch.status)
   const [editingPhase, setEditingPhase] = useState<string | null>(null)
+  const recipeTarget = useUi(s => s.recipeTarget)
+  const [showRecipes, setShowRecipes] = useState(false)
+  useEffect(() => {
+    if (!recipeTarget) return
+    setEditingPhase(null)
+    setShowRecipes(true)
+    useUi.setState({ recipeTarget: null })
+  }, [recipeTarget])
   const selected = editingPhase && (busy ? shownPhases : phases)[editingPhase]
 
   return (
@@ -44,6 +53,10 @@ export function BatchDisplay(): JSX.Element {
         <span className="batch-id">{batch.id}</span>
         <span className="batch-recipe">{batch.recipe}</span>
         <span className="batch-unit">Unit: {batch.unit}</span>
+        <button className="tbtn sm" aria-expanded={showRecipes} onClick={() => {
+          setEditingPhase(null)
+          setShowRecipes(!showRecipes)
+        }}>{showRecipes ? 'Close Recipe Studio' : 'Recipe Studio'}</button>
         <span className="batch-status" style={{
           background: batch.status === 'READY' ? '#9aa0a7' : PHASE_STATE_COLOR[batch.status]
         }}>
@@ -74,7 +87,10 @@ export function BatchDisplay(): JSX.Element {
               <div
                 key={name}
                 className={'batch-op' + (active ? ' active' : '') + (editingPhase === name ? ' editing' : '')}
-                onClick={() => setEditingPhase(editingPhase === name ? null : name)}
+                onClick={() => {
+                  setShowRecipes(false)
+                  setEditingPhase(editingPhase === name ? null : name)
+                }}
                 title="Click to view/edit this phase's logic"
               >
                 <span className="batch-op-num">{i + 1}</span>
@@ -160,7 +176,7 @@ export function BatchDisplay(): JSX.Element {
         </div>
       </div>
 
-      <RecipeStudioPanel />
+      <div className="batch-recipes" hidden={!showRecipes}><RecipeStudioPanel target={recipeTarget} /></div>
 
       {selected && (
         <PhaseEditor

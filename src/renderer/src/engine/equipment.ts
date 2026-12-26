@@ -16,6 +16,7 @@ export interface EquipmentModule {
 /** Seed Equipment Modules grouping the built-in plant's Control Modules. */
 export function makeDefaultEquipment(): Record<string, EquipmentModule> {
   return {
+    '3WT-0001-NEUT': { tag: '3WT-0001-NEUT', description: 'Process Waste Neutralization', area: 'PWASTE' },
     'EM-FEED-SUPPLY': { tag: 'EM-FEED-SUPPLY', description: 'Feed Supply', area: 'FEED' },
     'EM-REACTOR-AGITATE': { tag: 'EM-REACTOR-AGITATE', description: 'Reactor Level & Agitation', area: 'REACTOR' },
     'EM-PRODUCT-XFER': { tag: 'EM-PRODUCT-XFER', description: 'Product Transfer', area: 'PRODUCT' },
@@ -49,10 +50,10 @@ export const DEFAULT_MEMBERSHIP: Record<string, string> = {
   'LIC-201': 'EM-REACTOR-AGITATE',
   'TIC-201': 'EM-REACTOR-AGITATE',
   'HS-201': 'EM-REACTOR-AGITATE',
+  'XV-201': 'EM-REACTOR-AGITATE',
   'PIC-301': 'EM-PRODUCT-XFER',
   'AT-301': 'EM-PRODUCT-XFER',
   'P-201': 'EM-PRODUCT-XFER',
-  'XV-201': 'EM-PRODUCT-XFER',
   'TIC-401': 'EM-WFI-LOOP',
   'FI-401': 'EM-WFI-LOOP',
   'LIC-401': 'EM-WFI-LOOP',

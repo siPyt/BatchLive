@@ -42,6 +42,8 @@ export interface OpenFaceplate {
   z: number
 }
 
+type StudioKind = 'control' | 'equipment'
+
 interface UiState {
   navigationOpen: boolean
   toggleNavigation: () => void
@@ -58,6 +60,11 @@ interface UiState {
   closePidDetail: () => void
   selectedTag: string | null
   studioTag: string | null
+  studioKind: StudioKind
+  studioMember: string | null
+  explorerTarget: string | null
+  recipeTarget: string | null
+  controllerTarget: string | null
   sfcName: string | null
   /** FBD canvas node positions, keyed by module tag (Control Studio drag-and-drop layout). */
   studioLayout: Record<string, { x: number; y: number }>
@@ -75,14 +82,16 @@ interface UiState {
   /** Raise a faceplate to the top of the stack and select it (click-to-front). */
   focusFaceplate: (tag: string) => void
   select: (tag: string | null) => void
-  openStudio: (tag: string) => void
+  openStudio: (tag: string, kind?: StudioKind, member?: string) => void
   openSfc: (name: string) => boolean
   /** Close every open faceplate and return to Overview — used when switching projects. */
   resetToOverview: () => void
   /** Faceplate "Explorer" link: jump to DeltaV Explorer with this module selected. */
-  focusExplorer: (tag: string) => void
+  focusExplorer: (tag: string, kind?: StudioKind) => void
   /** Faceplate "Trend" link: jump to the Historian Trend with this tag's pen isolated. */
   focusTrend: (tag: string) => void
+  openRecipe: (name: string) => void
+  locateController: (tag: string) => void
   /** Faceplate "Alarms" link: jump to the Alarm List filtered to this tag. */
   focusAlarms: (tag: string) => void
   clearTrendFocus: () => void
@@ -119,6 +128,11 @@ export const useUi = create<UiState>((set, get) => ({
   closePidDetail: () => set({ pidDetailTag: null }),
   selectedTag: null,
   studioTag: null,
+  studioKind: 'control',
+  studioMember: null,
+  explorerTarget: null,
+  recipeTarget: null,
+  controllerTarget: null,
   sfcName: null,
   studioLayout: {},
   setStudioLayout: (tag, x, y) => set((s) => ({ studioLayout: { ...s.studioLayout, [tag]: { x, y } } })),
@@ -185,12 +199,14 @@ export const useUi = create<UiState>((set, get) => ({
 
   select: (selectedTag) => set({ selectedTag }),
 
-  openStudio: (tag) =>
+  openStudio: (tag, studioKind = 'control', member) =>
     set((s) => {
       const history = s.display === 'studio' ? s.history : s.history.slice(0, s.histIndex + 1).concat('studio')
       const pictureHistory = s.display === 'studio' ? s.pictureHistory : s.pictureHistory.slice(0, s.histIndex + 1).concat(null)
       return {
         studioTag: tag,
+        studioKind,
+        studioMember: member ?? null,
         selectedTag: tag,
         display: 'studio',
         history,
@@ -218,6 +234,11 @@ export const useUi = create<UiState>((set, get) => ({
       pidDetailTag: null,
       selectedTag: null,
       studioTag: null,
+      studioKind: 'control',
+      studioMember: null,
+      explorerTarget: null,
+      recipeTarget: null,
+      controllerTarget: null,
       sfcName: null,
       display: 'overview',
       history: ['overview'],
@@ -225,9 +246,21 @@ export const useUi = create<UiState>((set, get) => ({
       pictureHistory: [null], builderPicture: null, builderRun: false
     }),
 
-  focusExplorer: (tag) => {
-    set({ selectedTag: tag })
+  focusExplorer: (tag, kind = 'control') => {
+    set({ selectedTag: tag, explorerTarget: (kind === 'equipment' ? 'em:' : 'mod:') + tag })
     get().navigate('explorer')
+  },
+
+  openRecipe: (name) => {
+    if (!useStore.getState().recipes[name]) return
+    set({ recipeTarget: name })
+    get().navigate('batch')
+  },
+
+  locateController: (tag) => {
+    if (!useStore.getState().hardware.controllers[tag]) return
+    set({ controllerTarget: tag })
+    get().navigate('hardware')
   },
 
   focusTrend: (tag) => {

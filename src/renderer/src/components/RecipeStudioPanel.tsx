@@ -6,7 +6,7 @@ import {
 } from '../engine/recipes'
 
 /** DV09-074 Recipe Studio: procedure and formula editing (Build Recipes key) and recipe selection (Batch Operate key). */
-export function RecipeStudioPanel(): JSX.Element {
+export function RecipeStudioPanel({ target }: { target?: string | null }): JSX.Element {
   const recipes = useStore((s) => s.recipes)
   const activeRecipe = useStore((s) => s.activeRecipe)
   const phases = useStore((s) => s.phases)
@@ -18,6 +18,13 @@ export function RecipeStudioPanel(): JSX.Element {
   const [editing, setEditing] = useState<string>(activeRecipe)
   const [draft, setDraft] = useState<Recipe>(recipes[activeRecipe])
   const [message, setMessage] = useState<string | null>(null)
+
+  // Browsing an Explorer recipe must never select it for the next batch.
+  useEffect(() => {
+    if (!target) return
+    setEditing(target)
+    setMessage(null)
+  }, [target])
 
   useEffect(() => {
     const source = recipes[editing]

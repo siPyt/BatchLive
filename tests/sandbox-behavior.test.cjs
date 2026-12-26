@@ -137,6 +137,8 @@ test('AO parameter commands update only configured inputs and use the CAS block 
 })
 
 test('PID faceplate follows permitted modes and explicit remote configuration', () => {
+  assert.deepEqual(pidFaceplateModes(buildInitialPlant().modules['FIC-101']),
+    ['MAN', 'AUTO', 'CAS', 'RCAS', 'ROUT', 'OOS'])
   const pid = { mode: 'AUTO' }
   assert.deepEqual(pidFaceplateModes(pid), ['MAN', 'AUTO', 'CAS', 'OOS'])
   pid.permittedModes = ['AUTO', 'RCAS']

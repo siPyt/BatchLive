@@ -61,6 +61,11 @@ test('DV09-003 every launch target in the top bar and the display union is a rea
   const launched = new Set(DELTAV_APPLICATIONS.map(a => a.display))
   assert.deepEqual(menu.filter(t => t !== 'applications' && !launched.has(t)), [], 'every Utilities item is a catalogued application')
   const app = src('App.tsx')
-  for (const nav of navIds.filter(n => !n.operator)) assert.match(app, new RegExp(`display === '${nav.id}'`), `${nav.id} is rendered`)
+  const windows = src('components', 'AppWindows.tsx')
+  assert.match(app, /<AppWindows \/>/)
+  assert.match(windows, /id === 'explorer' \? <ExplorerDisplay \/> : <ControlStudioDisplay \/>/)
+  for (const nav of navIds.filter(n => !n.operator && !['explorer', 'studio'].includes(n.id))) {
+    assert.match(app, new RegExp(`display === '${nav.id}'`), `${nav.id} is rendered`)
+  }
   assert.deepEqual(displayIds.filter(d => !navIds.some(n => n.id === d)), [], 'every display id is in the navigation list')
 })

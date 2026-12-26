@@ -1608,10 +1608,12 @@ button {
 
 .fp-modes {
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
 }
 .fp-mode-btn {
-  flex: 1;
+  flex: 1 0 36px;
+  padding-inline: 2px;
   height: 26px;
   background: var(--dv-bg-3);
   border: 1px solid var(--dv-border);
@@ -2398,6 +2400,10 @@ button {
 }
 .hardware-create {
   width: min(420px, calc(100% - 20px));
+}
+.hardware-controller-head:focus {
+  outline: 2px solid var(--dv-accent, #1766a3);
+  outline-offset: -2px;
 }
 .hardware-controller-head {
   flex-wrap: wrap;
@@ -3337,6 +3343,12 @@ button {
   display: flex;
   min-height: 0;
 }
+.studio-em-members {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+}
 .studio-center {
   flex: 1;
   display: flex;
@@ -4091,6 +4103,7 @@ button {
 }
 .batch-body {
   flex: 1;
+  min-height: 145px;
   display: flex;
   gap: 14px;
   padding: 14px;
@@ -4253,6 +4266,10 @@ button {
 }
 .batch-log-txt {
   color: var(--dv-text-dim);
+}
+.batch-recipes {
+  max-height: 52%;
+  overflow: auto;
 }
 .batch-phase-editor {
   flex-shrink: 0;

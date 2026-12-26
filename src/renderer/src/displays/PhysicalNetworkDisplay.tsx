@@ -36,6 +36,14 @@ const ROLE_COLOR: Record<string, string> = {
 }
 
 export function PhysicalNetworkDisplay(): JSX.Element {
+  const target = useUi(s => s.controllerTarget)
+  useEffect(() => {
+    if (!target) return
+    const header = document.getElementById('controller-' + target)
+    header?.focus({ preventScroll: true })
+    header?.scrollIntoView({ block: 'start' })
+    useUi.setState({ controllerTarget: null })
+  }, [target])
   const fieldbusEnabled = useSystem((s) => s.features.fieldbus)
   const hardware = useStore((s) => s.hardware)
   const createController = useStore((s) => s.createController)
@@ -335,7 +343,7 @@ function ControllerPanel({
 
   return (
     <div className="exp-props hardware-controller" style={{ padding: 0 }}>
-      <div className="batch-toolbar hardware-controller-head">
+      <div id={'controller-' + c.tag} tabIndex={-1} className="batch-toolbar hardware-controller-head">
         <span className="batch-title">{c.tag}</span>
         <span className="hardware-controller-description" title={c.description}>{c.description}</span>
         <span className={`hardware-controller-state ${c.commissioned ? 'online' : 'offline'}`}>

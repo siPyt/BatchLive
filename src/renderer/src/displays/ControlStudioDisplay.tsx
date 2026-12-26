@@ -5,6 +5,9 @@ import { useStore } from '../engine/store'
 import { isPidTargetMode, PID_TARGET_MODES, pidExecutionBad, pidModeFieldsError, pidNormalMode, pidPermittedModes } from '../engine/pidModes'
 import { useUi } from '../ui/uiStore'
 import { fmt } from '../utils/format'
+import { strategyMembers, type StrategyMember } from '../utils/strategyMembers'
+import type { EquipmentModule } from '../engine/equipment'
+import { ContentsList } from '../components/ExplorerControls'
 import { FbdCanvas } from '../components/FbdCanvas'
 import { PaneResizer, usePersistentSize } from '../components/PaneResizer'
 import { StandaloneAoControls } from '../components/StandaloneAoControls'
@@ -48,7 +51,9 @@ export function ControlStudioDisplay(): JSX.Element {
   const modules = useMemo(() => deviceEditorModules(lifecyclePidModules(
     lifecycleModules({ modules: runtimeModules, moduleLifecycle }, studioTag ?? undefined), pidLifecycle), deviceLifecycle),
     [runtimeModules, moduleLifecycle, pidLifecycle, deviceLifecycle, studioTag])
-  const m = studioTag ? modules[studioTag] : undefined
+  const isEquipment = useUi(s => s.studioKind === 'equipment')
+  const equipment = useStore(s => isEquipment && studioTag ? s.equipment[studioTag] : undefined)
+  const m = !isEquipment && studioTag ? modules[studioTag] : undefined
   const openFaceplate = useUi((s) => s.openFaceplate)
   const select = useUi((s) => s.select)
   const openStudio = useUi((s) => s.openStudio)
@@ -63,6 +68,7 @@ export function ControlStudioDisplay(): JSX.Element {
   const [showNew, setShowNew] = useState(false)
   const areas = useStore(s => s.areas)
 
+  if (equipment) return <EquipmentStudio key={equipment.tag} equipment={equipment} />
   if (!m) {
     return (
       <div className="display studio">
@@ -82,7 +88,7 @@ export function ControlStudioDisplay(): JSX.Element {
 
   return (
     <div className="display studio">
-      <StudioRibbon
+      <StudioRibbon key={m.tag}
         tag={m.tag}
         onNew={() => setShowNew(true)}
         onFaceplate={() => openFaceplate(m.tag.split('/')[0])}
@@ -149,6 +155,105 @@ export function ControlStudioDisplay(): JSX.Element {
       </div>
     </div>
   )
+}
+
+// BatchLive equipment instances group live control modules and configured charts.
+function EquipmentStudio({ equipment: em }: { equipment: EquipmentModule }): JSX.Element {
+  const modules = useStore(s => s.modules)
+  const sfcs = useStore(s => s.sfcs)
+  const lifecycles = useStore(s => s.sfcLifecycle)
+  const members = strategyMembers(modules, sfcs, lifecycles).filter(m => m.area === em.area && m.parentEm === em.tag)
+  const [picked, setPicked] = useState(() => useUi.getState().studioMember)
+  const selected = members.find(m => m.key === picked) ?? members[0]
+  const control = selected?.menu === 'module' ? modules[selected.name] : undefined
+  const [showNew, setShowNew] = useState(false)
+  const [zoom, setZoom] = useState(1)
+  const [panes, setPanes] = useState({ hierarchy: true, parameters: true, alarms: false, palette: true })
+  const [hierWidth, setHierWidth] = usePersistentSize('studio.hierWidth', 190)
+  const [paletteWidth, setPaletteWidth] = usePersistentSize('studio.paletteWidth', 184)
+  const [bottomHeight, setBottomHeight] = usePersistentSize('studio.bottomHeight', 200)
+  const toggle = (pane: StudioPane): void => setPanes(prev =>
+    pane === 'alarms' || pane === 'parameters' ? { ...prev, alarms: pane === 'alarms', parameters: pane === 'parameters' }
+      : { ...prev, [pane]: !prev[pane] })
+  const open = (member: StrategyMember): void => {
+    if (member.menu === 'sfc') useUi.getState().openSfc(member.name)
+    else useUi.getState().openStudio(member.name)
+  }
+  const parameters = [
+    ['Equipment Module', em.tag], ['Description', em.description], ['Area', em.area], ['Unit', em.unit ?? 'Unassigned'],
+    ...(selected ? [['Module', selected.name], ['Type', selected.type], ['Status', selected.status.text]] : [])
+  ]
+  return <div className="display studio">
+    <StudioRibbon tag={em.tag} equipment={{ selected, drill: selected ? () => open(selected) : undefined }}
+      onNew={() => setShowNew(true)} onFaceplate={control ? () => useUi.getState().openFaceplate(control.tag) : undefined}
+      zoom={zoom} onZoom={value => setZoom(Math.min(1.5, Math.max(0.5, Math.round(value * 10) / 10)))}
+      panes={panes} onToggle={toggle} />
+    {showNew && <NewControlModuleDialog initialArea={em.area} initialEquipment={em.tag} onClose={() => setShowNew(false)} />}
+    <div className="studio-main">
+      {panes.hierarchy && <>
+        <div className="studio-pane studio-hier" style={{ width: hierWidth, minWidth: hierWidth }}>
+          <div className="studio-tree">
+            <div className="studio-tree-root"><ModuleIcon kind="equipment" /> {em.tag}</div>
+            {members.map(member => <button key={member.key} type="button"
+              className={'studio-tree-node studio-block-select' + (member === selected ? ' active' : '')}
+              aria-pressed={member === selected} onClick={() => setPicked(member.key)}
+              onDoubleClick={() => open(member)} onKeyDown={e => { if (e.key === 'Enter') open(member) }}>
+              <ModuleIcon kind="control" /> {member.name}
+            </button>)}
+          </div>
+          <div className="studio-pane-label">Hierarchy</div>
+        </div>
+        <PaneResizer axis="x" sign={1} value={hierWidth} min={140} max={520} onChange={setHierWidth} label="Resize hierarchy panel" />
+      </>}
+      <div className="studio-center">
+        <div className="studio-em-members" aria-label={em.tag + ' module blocks'}>
+          <div className="dvx-actions">
+            <button className="tbtn sm" onClick={() => setShowNew(true)}>New Control Module…</button>
+            <button className="tbtn sm" disabled={!selected} onClick={() => open(selected)}>
+              {selected?.menu === 'sfc' ? 'Open SFC' : 'Open Module'}
+            </button>
+            <button className="tbtn sm" disabled={!control}
+              onClick={() => control && useUi.getState().openFaceplate(control.tag)}>Open Faceplate</button>
+          </div>
+          <div style={{ zoom }}>
+            <ContentsList empty="No modules assigned. Use New Control Module to add one."
+              rows={members.map(member => ({
+                ...member, icon: <ModuleIcon kind="control" size={16} />, selected: selected === member,
+                data: { 'data-member': member.key }, onClick: () => setPicked(member.key), onOpen: () => open(member)
+              }))}
+              extraColumn={{ title: 'Status', value: row => {
+                const status = members.find(m => m.key === row.key)?.status
+                return <span style={{ color: status?.color }}>{status?.text}</span>
+              } }} />
+          </div>
+        </div>
+        <PaneResizer axis="y" sign={-1} value={bottomHeight} min={96} max={600}
+          onChange={setBottomHeight} label="Resize parameter and alarm panel" />
+        <div className="studio-bottom" style={{ height: bottomHeight }}>
+          <div className="studio-bottom-tabs" role="tablist" aria-label="Bottom panel">
+            <button type="button" role="tab" aria-selected={panes.parameters} className={panes.parameters ? 'active' : ''}
+              onClick={() => toggle('parameters')}>Parameter View</button>
+            <button type="button" role="tab" aria-selected={panes.alarms} className={panes.alarms ? 'active' : ''}
+              onClick={() => toggle('alarms')}>Alarm View</button>
+          </div>
+          {panes.parameters ? <div className="studio-pane studio-params">
+            <table className="studio-param-table" aria-label={em.tag + ' parameter view'}>
+              <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+              <tbody>{parameters.map(([key, value]) => <tr key={key}><td>{key}</td><td>{value}</td></tr>)}</tbody>
+            </table>
+          </div> : control ? <AlarmView module={control} /> :
+            <div className="exp-empty">Select a control module to inspect its alarms.</div>}
+        </div>
+      </div>
+      {panes.palette && <>
+        <PaneResizer axis="x" sign={-1} value={paletteWidth} min={140} max={420}
+          onChange={setPaletteWidth} label="Resize palette panel" />
+        <PaletteView area={em.area} equipmentModule={em.tag} width={paletteWidth} />
+      </>}
+    </div>
+    <div className="studio-statusbar"><span>{[em.area, em.unit, em.tag].filter(Boolean).join(' / ')}</span>
+      <span>Module blocks: {members.length}</span></div>
+  </div>
 }
 
 function HierarchyView({ module: m, selectedBlock, onSelect, width }: {
@@ -1227,7 +1332,7 @@ function ParamStepper({
   )
 }
 
-function PaletteView({ area, width }: { area: string; width: number }): JSX.Element {
+function PaletteView({ area, width, equipmentModule }: { area: string; width: number; equipmentModule?: string }): JSX.Element {
   const createModule = useStore((s) => s.createModule)
   const modules = useStore((s) => s.modules)
   const sfcs = useStore(s => s.sfcs)
@@ -1249,8 +1354,8 @@ function PaletteView({ area, width }: { area: string; width: number }): JSX.Elem
     if (!pending || nameError || exists) return
     const created = createModule(
       pending.create.type === 'FB'
-        ? { tag: normTag, type: 'FB', fbType: pending.create.fbType, description: `${pending.label} block`, area }
-        : { tag: normTag, type: pending.create.type, description: `${pending.label} block`, area }
+        ? { tag: normTag, type: 'FB', fbType: pending.create.fbType, description: `${pending.label} block`, area, equipmentModule }
+        : { tag: normTag, type: pending.create.type, description: `${pending.label} block`, area, equipmentModule }
     )
     if (!created) return
     openStudio(normTag)
@@ -1376,18 +1481,19 @@ function Stack({ children }: { children: ReactNode }): JSX.Element {
   return <div className="rb-stack">{children}</div>
 }
 
-function StudioRibbon({ tag, onNew, onFaceplate, zoom, onZoom, panes, onToggle }: {
+function StudioRibbon({ tag, equipment, onNew, onFaceplate, zoom, onZoom, panes, onToggle }: {
+  equipment?: { selected?: StrategyMember; drill?: () => void }
   onNew: () => void
-  tag: string; onFaceplate: () => void; zoom: number; onZoom: (value: number) => void
+  tag: string; onFaceplate?: () => void; zoom: number; onZoom: (value: number) => void
   panes: Record<StudioPane, boolean>; onToggle: (pane: StudioPane) => void
 }): JSX.Element {
   const [tab, setTab] = useState('Home')
   const [showDownload, setShowDownload] = useState(false)
   const [showPidTransfer, setShowPidTransfer] = useState(false)
-  const record = useStore(s => s.moduleLifecycle[tag])
-  const pidRecord = useStore(s => s.pidLifecycle[tag])
+  const record = useStore(s => equipment ? undefined : s.moduleLifecycle[tag])
+  const pidRecord = useStore(s => equipment ? undefined : s.pidLifecycle[tag])
   const ownerTag = tag.split('/')[0]
-  const deviceRecord = useStore(s => s.deviceLifecycle[ownerTag])
+  const deviceRecord = useStore(s => equipment ? undefined : s.deviceLifecycle[ownerTag])
   const deviceSave = useStore(s => s.saveDeviceConfiguration)
   const savePid = useStore(s => s.savePidConfiguration)
   const downloadPid = useStore(s => s.downloadPidModule)
@@ -1401,7 +1507,7 @@ function StudioRibbon({ tag, onNew, onFaceplate, zoom, onZoom, panes, onToggle }
   const focusTrend = useUi((s) => s.focusTrend)
   const navigate = useUi((s) => s.navigate)
   const openStudio = useUi((s) => s.openStudio)
-  const module = useStore((s) => s.modules[tag])
+  const module = useStore((s) => equipment ? undefined : s.modules[tag])
   const trendAvailable = module?.type === 'PID' || module?.type === 'AI'
   const pidTemplate = module?.type === 'PID' && module.templateId === 'PID_LOOP'
   const pidTuningChanges = changedPidTuningParameters(pidRecord?.saved,
@@ -1409,6 +1515,15 @@ function StudioRibbon({ tag, onNew, onFaceplate, zoom, onZoom, panes, onToggle }
   const pidDownloadUnavailable = pidRecord?.online ? 'Go Offline before downloading the PID_LOOP' :
     pidRecord && pidLifecycleDirty(pidRecord) ? 'Save the PID_LOOP configuration before downloading' : undefined
   const firstNested = module?.type === 'MOTOR' && module.ownedBlocks ? Object.values(module.ownedBlocks)[0] : undefined
+  const parent = useStore(s => {
+    const em = module?.equipmentModule && s.equipment[module.equipmentModule]
+    return em && em.area === module?.area ? em.tag : undefined
+  })
+  const drill = equipment?.drill ?? (firstNested ? () => openStudio(firstNested.tag) : undefined)
+  const backOut = equipment ? () => focusExplorer(tag, 'equipment')
+    : tag.includes('/') ? () => openStudio(ownerTag)
+    : parent ? () => openStudio(parent, 'equipment', 'mod:' + tag) : undefined
+  const alarmTag = equipment ? equipment.selected?.name : tag
   const setOnline = (online: boolean): void => {
     if (deviceRecord) setDeviceOnline(ownerTag, online)
     else if (pidRecord) setPidOnline(tag, online)
@@ -1429,7 +1544,13 @@ function StudioRibbon({ tag, onNew, onFaceplate, zoom, onZoom, panes, onToggle }
   const tinyNote = 'This command is not implemented in the simulator'
   return (
     <div className="ribbon">
-      <div className="studio-caption"><ModuleIcon kind="control" size={16} /><span>{tag} — Control Studio{lifecycle?.online ? ' (Read-Only)' : ''}</span><span className="studio-caption-status">{lifecycle ? lifecycle.online ? 'ONLINE - controller runtime' : 'OFFLINE - configuration draft' : 'ONLINE · simulated configuration'}</span><DownloadStatusIndicator tag={deviceRecord ? ownerTag : tag} controls /></div>
+      <div className="studio-caption">
+        <ModuleIcon kind={equipment ? 'equipment' : 'control'} size={16} />
+        <span>{tag} — Control Studio{lifecycle?.online ? ' (Read-Only)' : ''}</span>
+        <span className="studio-caption-status">{equipment ? 'Equipment Module' :
+          lifecycle ? lifecycle.online ? 'ONLINE - controller runtime' : 'OFFLINE - configuration draft' : 'ONLINE · simulated configuration'}</span>
+        {!equipment && <DownloadStatusIndicator tag={deviceRecord ? ownerTag : tag} controls />}
+      </div>
       <div className="ribbon-tabs">
         <div className="rb-quick" role="toolbar" aria-label="Quick access">
           <Btn glyph="save" label="Save" size="tiny" onClick={saveAction} unavailable={saveUnavailable} />
@@ -1457,7 +1578,10 @@ function StudioRibbon({ tag, onNew, onFaceplate, zoom, onZoom, panes, onToggle }
               <Btn glyph="copy" label="Copy" size="small" unavailable={noClipboard} />
             </Stack>
           </Group>
-          <Group label="Module">
+          {equipment ? <Group label="Equipment Module">
+            <Btn glyph="new" label="New..." onClick={onNew} />
+            <Btn glyph="properties" label="Properties" onClick={() => focusExplorer(tag, 'equipment')} />
+          </Group> : <Group label="Module">
             <Btn glyph="download" label="Download" onClick={downloadAction} unavailable={downloadUnavailable} />
             <Btn glyph="assign" label="Assign To Node" onClick={() => setShowDownload(true)}
               unavailable={pidRecord ? 'Assign the PID_LOOP controller in its lifecycle controls' : lifecycle ? undefined :
@@ -1466,10 +1590,10 @@ function StudioRibbon({ tag, onNew, onFaceplate, zoom, onZoom, panes, onToggle }
               <Btn glyph="collection" label="History Collection" size="small" unavailable="Per-parameter history collection setup is not implemented; PID and AI values are collected automatically" />
               <Btn glyph="recorder" label="History Recorder" size="small" onClick={trendAvailable ? () => focusTrend(tag) : undefined}
                 unavailable={trendAvailable ? undefined : 'Historian pens are available for PID and AI modules'} />
-              <Btn glyph="properties" label="Properties" size="small" onClick={() => focusExplorer(ownerTag)} />
+              <Btn glyph="properties" label="Properties" size="small" onClick={() => focusExplorer(ownerTag, equipment ? 'equipment' : 'control')} />
             </Stack>
-          </Group>
-          <Group label="Insert">
+          </Group>}
+          {!equipment && <Group label="Insert">
             <Btn glyph="moduleParameter" label="Module Parameter" unavailable="Adding module-level parameters is not implemented; the standard interface (SP_D, MODE, PV_D, PV_STATE) is shown in the module diagram" />
             <Stack>
               <Btn glyph="custom" label="Custom" size="small" unavailable="Custom diagram objects are not implemented" />
@@ -1481,26 +1605,28 @@ function StudioRibbon({ tag, onNew, onFaceplate, zoom, onZoom, panes, onToggle }
               <Btn glyph="generic" label="Insert options" size="tiny" unavailable={tinyNote} />
               <Btn glyph="generic" label="Insert options" size="tiny" unavailable={tinyNote} />
             </Stack>
-          </Group>
+          </Group>}
           <Group label="Alarms">
-            <Btn glyph="alarm" label="Alarm" onClick={() => focusAlarms(tag)} />
+            <Btn glyph="alarm" label="Alarm" onClick={alarmTag ? () => focusAlarms(alarmTag) : undefined}
+              unavailable={alarmTag ? undefined : 'Select a module first'} />
             <Btn glyph="alarmGroups" label="Alarm Groups Configuration" unavailable="Alarm groups are not modeled" />
             <Btn glyph="alarmGroupRefs" label="Alarm Groups Assignment References" unavailable="Alarm group assignments and references are not modeled" />
           </Group>
           <Group label="Algorithm">
-            <Btn glyph="editObject" label="Edit Object" onClick={onFaceplate} />
-            <Btn glyph="drillDown" label="Drill Down" onClick={firstNested ? () => openStudio(firstNested.tag) : undefined}
-              unavailable={firstNested ? undefined : 'This module has no nested block level to drill into'} />
-            <Btn glyph="backOut" label="Back Out" onClick={tag.includes('/') ? () => openStudio(ownerTag) : undefined}
-              unavailable={tag.includes('/') ? undefined : 'Already at the module level'} />
+            <Btn glyph="editObject" label="Edit Object" onClick={onFaceplate}
+              unavailable={onFaceplate ? undefined : 'Select a control module first'} />
+            <Btn glyph="drillDown" label="Drill Down" onClick={drill}
+              unavailable={drill ? undefined : 'This module has no nested block level to drill into'} />
+            <Btn glyph="backOut" label="Back Out" onClick={backOut}
+              unavailable={backOut ? undefined : 'Already at the module level'} />
           </Group>
-          <Group label="Diagram Mode">
+          {!equipment && <Group label="Diagram Mode">
             <Btn glyph="onlineDebug" label="On-Line Debug" active={!lifecycle || lifecycle.online}
               onClick={lifecycle && !lifecycle.online ? () => setOnline(true) : undefined} />
             <Btn glyph="edit" label="Edit" active={!!lifecycle && !lifecycle.online}
               onClick={lifecycle?.online ? () => setOnline(false) : undefined}
               unavailable={lifecycle ? undefined : 'Enable a saved lifecycle to edit an offline configuration draft separately from the running module'} />
-          </Group>
+          </Group>}
           <Group label="Class">
             <Stack>
               <Btn glyph="configure" label="Configure" size="small" unavailable="Module classes and library templates are not implemented" />
