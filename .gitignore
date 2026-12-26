@@ -27,7 +27,7 @@ windsurf-config.json
 AGENT.md
 AGENTS.md
 
-# DeltaV Live Simulator build output
+# BatchLive build output
 node_modules/
 out/
 dist/

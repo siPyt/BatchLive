@@ -34,9 +34,17 @@ An offline **operator HMI sandbox** that recreates the look and feel of an Emers
 ## Getting started
 
 ```bash
+git clone https://github.com/siPyt/BatchLive.git
+cd BatchLive
 npm install        # install dependencies
 npm run dev        # run in development with hot reload
 ```
+
+## Browser build
+
+Run `npm run build:web` to build the sandbox in `dist/web`. Serve that directory as a static
+site. Vercel uses `vercel.json` to install the locked dependencies with install scripts disabled
+and build only the renderer. Desktop builds still use the normal Electron installation above.
 
 ## Build a desktop app
 

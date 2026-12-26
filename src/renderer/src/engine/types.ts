@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// DeltaV Live Simulator — core type model
+// BatchLive — core type model
 // Mirrors DeltaV control-module concepts: modules, parameters, modes, alarms.
 // ---------------------------------------------------------------------------
 

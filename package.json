@@ -8,6 +8,7 @@
     "scripts":  {
                     "dev":  "electron-vite dev",
                     "build":  "electron-vite build",
+                    "build:web":  "vite build --config vite.web.config.mts",
                     "preview":  "electron-vite preview",
                     "start":  "electron-vite preview",
                     "typecheck":  "tsc --noEmit -p tsconfig.node.json \u0026\u0026 tsc --noEmit -p tsconfig.web.json",
