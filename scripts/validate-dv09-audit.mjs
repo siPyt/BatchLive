@@ -68,7 +68,10 @@ function main() {
   }
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const source = readFileSync(join(root, 'pdf_om.txt'))
-  const actualHash = createHash('sha256').update(source).digest('hex')
+  // The reviewed Windows extraction used CRLF. Preserve every record, including the final blank,
+  // when validating a checkout whose text editor converted the file to LF.
+  const canonical = source.toString('utf8').replace(/\r?\n/g, '\r\n')
+  const actualHash = createHash('sha256').update(canonical).digest('hex')
   if (actualHash !== SOURCE_HASH) throw new Error('DV-09 extraction changed; review and update audit identity')
   const report = readFileSync(join(root, 'DV09-LINE-BY-LINE-AUDIT.txt'), 'utf8')
   if (!report.includes(SOURCE_HASH)) throw new Error('Audit report lacks the verified extraction hash')

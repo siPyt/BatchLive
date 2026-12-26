@@ -2890,6 +2890,7 @@ following documentation commit, identifiable in Git history.
 21:07:46 1133f38 Atomic controller-owned AO replay excluding newer defaults (Pass51).
 21:11:53 76e21aa Atomic mixed AO/PID Full; PID held Offline/OOS (Pass52).
 21:17:58 0dc6c8f Atomic Full across enrolled AO/PID/MOTOR/VALVE/SFC (Pass53).
+End of Pass53 history, 2026-10-04T21:17:58-05:00.
 
 CURRENT TASK CHANGE DETAIL (PASS51-53, 2026-10-04)
 ------------------------------------------------
@@ -3006,6 +3007,8 @@ DV09-056: Remaining native PID template/Properties/prerequisite sequence;
   exact FIC-102 configuration and safe saved/deployed execution already exist.
 DV09-057: Native licensing Properties/exact workshop display certification;
   retain real typed referenced DST counts, do not invent purchased license keys.
+DV09-058: Verify custom animation styling independently of the site graphics.
+  Native PipesAnim, System Tree and valve template parity remain outside scope.
 DV09-059: Native detail-template layout/file assignment and full course setup;
   simulator Detail tuning/trends already execute.
 DV09-060: Generic upload for arbitrary module/parameter types beyond PID
@@ -3137,6 +3140,8 @@ DV09-121: Device events/Not Communicating/default-disabled Abnormal and prioriti
 DV09-122: Independent Advisory/Not Communicating/Failed/Maintenance alerts.
 DV09-123: Device-alarm enable/re-annunciation/controller-or-module area/display/
   FFDEV_FP navigation and resulting event scope.
+DV09-124: Separate the alarm list column configuration, quick edit and properties
+  commands. Check Category after save and reopen. Native display files remain outside scope.
 DV09-125: Persistent initialized process>3/device>7 banner thresholds; strict
   > comparison, device7 excluded at7/included at6, list independent of banner.
 DV09-126: Complete UserSettings save-as/edit/search/save/close/run threshold
