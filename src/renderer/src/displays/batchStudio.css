@@ -1,0 +1,210 @@
+/* Batch-specific canvas and dock contents. Shared frame rules live with the cs7 splitters. */
+.batch-studio .batch-detail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 40%;
+  padding-right: 8px;
+  white-space: nowrap;
+  overflow: auto hidden;
+  color: #394958;
+  font-size: 11px;
+}
+.batch-studio .batch-file { position: relative; }
+.batch-file .ctx-menu { position: absolute; left: 0; top: 100%; }
+.batch-file .ctx-menu button { text-align: left; height: 26px; }
+.batch-file .ctx-menu button:disabled { color: #888; }
+.batch-studio .cs7-ribbon { scrollbar-width: thin; }
+.batch-studio .cs7-rgroup { flex-shrink: 0; }
+.batch-studio .cs7-rstack:has(> :nth-child(4)) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, 1fr);
+}
+.batch-studio .cs7-status-r {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.batch-studio .cs7-status > span { white-space: nowrap; }
+.batch-studio .cs7-status select { font: inherit; }
+.batch-studio .cs7-status input {
+  width: clamp(64px, 8vw, 125px);
+  height: 14px;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+.batch-studio .cs7-status input::-webkit-slider-runnable-track {
+  background: #a1c9ee;
+  height: 2px;
+}
+.batch-studio .cs7-status input::-webkit-slider-thumb {
+  appearance: none;
+  background: white;
+  width: 4px;
+  height: 12px;
+  margin-top: -5px;
+}
+.batch-studio .cs7-node { cursor: pointer; min-height: 20px; }
+.batch-studio .cs7-node:hover:not(.on) { background: #e5f3ff; }
+.batch-studio .cs7-node.disabled { color: #666; }
+.batch-studio .cs7-node.ps-live { box-shadow: inset 3px 0 #139840; }
+.batch-tree .cs7-node:not(:first-child) { padding-left: 17px; }
+.batch-tree .tv-box { margin: 0; }
+.batch-studio .cs7-filterbar {
+  background: white;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.batch-studio .cs7-filterbar:hover { background: #eaf5ff; }
+.batch-studio .cs7-filterbar [data-system] { margin-left: 6px; }
+.batch-studio .cs7-pcat button {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.batch-studio .cs7-ptable td.batch-empty { white-space: normal; max-width: none; }
+.batch-studio .cs7-ptable tr:focus { outline: 1px dotted #506680; outline-offset: -1px; }
+.batch-studio .cs7-ptable .ps-user-param td:first-child { color: #00588b; }
+.batch-studio .cs7-alarms td.ps-code {
+  max-width: none;
+  white-space: pre;
+  color: #172842;
+}
+.batch-studio .cs7-alarms tr:hover td { background: #e5f3ff; }
+.batch-studio .cs7-alarms .dvd-buttons { justify-content: flex-start; margin: 4px; }
+.batch-studio .cs7-pal-grid { grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); }
+.batch-studio button.cs7-pal-item {
+  background: transparent;
+  color: #16182a;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+.batch-studio button.cs7-pal-item:disabled {
+  cursor: default;
+  opacity: 0.53;
+  border-color: transparent;
+}
+.batch-studio button.cs7-pal-item:hover:enabled { background: white; }
+.batch-studio .cs-pal-glyph { width: 32px; height: 30px; }
+.batch-studio .cs7-diagram { background-attachment: local; }
+.batch-studio .cs7-diagram svg > rect[fill^="url(#ps"],
+.batch-studio .cs7-diagram svg > rect[fill="url(#fbdGrid)"] { fill: transparent; }
+.batch-studio .cs-block,
+.batch-studio .cs-block-head,
+.batch-studio .cs-special,
+.batch-studio .ps-state:not(.live) { fill: white; }
+.batch-studio .cs-block-name { font-size: 12px; font-weight: 400; }
+.batch-studio .cs-pin-label { font-size: 10px; }
+.batch-studio .cs-wire:not(.sel, .drawing, .ps-wire-true) { stroke: #204fff; }
+.batch-studio .cs-special { fill: #f2f4fa; }
+.batch-studio .cs-pin:hover { fill: #6eb7f5; }
+.batch-studio .ps-composite-box:hover .ps-state:not(.live) { fill: #e5f3ff; }
+.batch-studio .ps-step-label,
+.batch-studio .ps-trans-label { font-weight: 500; fill: #0e2136; }
+.batch-studio .ps-step { fill: #e7e9ed; stroke: #1f2937; }
+.batch-studio .ps-trans { stroke: #1f2937; fill: #e7e9ed; stroke-width: 1.25; }
+.batch-studio .ps-trans.sel { stroke: #1979ca; fill: #b4ddff; stroke-width: 2; }
+.batch-studio .ps-step:hover { stroke: #1979ca; }
+.batch-studio .ps-step.sel { fill: #d8eeff; stroke: #2572bb; }
+.batch-studio .ps-step.live { fill: #bdf5c6; stroke: #118834; }
+.batch-studio .ps-step.live.sel { stroke: #2572bb; }
+.batch-studio .ps-sfc [data-step],
+.batch-studio .ps-sfc [data-transition] { cursor: pointer; }
+.batch-studio .ps-trans-cond, .batch-studio .ps-step-action-text { font-size: 10px; }
+.batch-studio .ps-fbd { background: transparent; }
+.batch-studio .studio-param-table th {
+  background: #fff;
+  color: #151515;
+  font: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  vertical-align: top;
+}
+.batch-studio .studio-param-table :is(td, th) {
+  text-align: left;
+  white-space: nowrap;
+  border: 1px solid #e6e6e6;
+  padding: 2px 6px;
+  height: 21px;
+}
+.batch-studio .em-cmd-table tr[aria-selected="true"]:not(.em-running) td { background: #cce8ff; }
+.batch-studio .em-cmd-table tr:not(.em-running):hover td { background: #e5f3ff; }
+.batch-studio .em-cell-input, .batch-studio .em-cmd-table select {
+  border: 1px solid #b8c0c8;
+  font: inherit;
+}
+.batch-studio .studio-pane { background: #fff; height: 100%; }
+.batch-studio .studio-pane-label { display: none; }
+.batch-studio .studio-page { overflow: visible; background: transparent; }
+.batch-studio .studio-canvas-page, .batch-studio .fbd-canvas-compact {
+  background: transparent;
+  overflow: visible;
+}
+.batch-studio .cs7-diagram :is([data-block-id], [data-block]) > rect[fill="#eceeef"],
+.batch-studio .cs7-diagram :is([data-block-id], [data-block]) > rect[fill="#e4e6e7"] {
+  fill: #fff;
+}
+.batch-module-palette .studio-palette-body { padding: 0; }
+.batch-module-palette .studio-pal-group { margin: 0; }
+.batch-module-palette .studio-pal-create { position: sticky; bottom: 0; }
+.batch-studio .studio-params { border: none; }
+.batch-studio .studio-params select { max-width: 185px; }
+.batch-studio .studio-tree-template { font: inherit; padding: 2px 6px; }
+
+@media (max-width: 1050px) {
+  .batch-studio .batch-detail { max-width: 30%; }
+  .batch-studio .cs7-left { max-width: 32%; }
+  .batch-studio .cs7-palette { max-width: 28%; }
+}
+
+/* Device control uses the same 7009 block handles, pins and layout coordinates. */
+.batch-studio .device-diagram .studio-page { padding: 0; height: 100%; }
+.device-sheet { position: relative; height: 100%; overflow: clip; }
+.device-sheet .cs7-canvas { transform-origin: top left; min-width: 0; margin: 0; user-select: none; }
+.device-sheet .cs7-block-wrap, .device-sheet .cs7-block { cursor: grab; }
+.device-sheet .cs7-block-wrap:active, .device-sheet .cs7-block:active { cursor: grabbing; }
+.device-sheet .cs7-block-type { line-height: 16px; margin: 0; }
+.device-sheet .cs7-block { box-sizing: border-box; width: 100%; background: #e5e7eb; border-color: #4b5563; }
+.device-sheet .cs7-block-title,
+.device-sheet .cs7-block-foot { box-sizing: border-box; background: #d4d4d8; font-weight: 600; }
+.device-sheet .cs7-block-title svg { position: absolute; right: 2px; top: 1px; }
+.device-sheet .cs7-block-foot { display: flex; justify-content: space-between; height: 19px; line-height: 15px; }
+.device-sheet .cs7-block-foot span { font-weight: normal; }
+.device-sheet .cs7-pins { padding: 0; height: 20px; align-items: center; font-size: 10.5px; }
+.device-sheet .cs7-pins span { display: flex; align-items: center; gap: 4px; height: 100%; }
+.device-sheet [data-cs7-pin] {
+  display: inline-block; flex: none; width: 7px; height: 7px; box-sizing: border-box;
+  border: 1px solid #505861; background: white; margin: 0 -1px;
+}
+.device-sheet .cs7-block.selected { border-color: #005699; }
+.device-sheet .cs7-block.selected .cs7-block-title { background: #cce8ff; }
+.device-sheet .device-flag {
+  position: absolute; height: 24px; padding: 0 6px; display: flex; gap: 4px; align-items: center;
+  background: #f1f1f1; font: 11px "Segoe UI", sans-serif;
+}
+.device-sheet .device-flag > span, .device-sheet .device-flag b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.device-sheet .device-flag b { margin-left: auto; color: #004786; }
+.device-sheet .device-flag.alarm b { color: #ad1818; }
+.device-sheet .device-flag [data-cs7-pin] { position: absolute; left: -4px; }
+.device-sheet .device-flag b + [data-cs7-pin] { left: auto; right: -4px; }
+.device-sheet .device-flag [data-wire-pin] { cursor: crosshair; outline: 3px solid transparent; }
+.device-sheet .device-flag [data-wire-pin]:hover { background: #0679ce; }
+.device-sheet .device-flag[data-conditions] { flex-direction: column; height: 44px; padding: 3px; }
+.device-sheet .device-flag[data-conditions] b { margin: 0; }
+.device-sheet .device-flag[data-conditions] [data-cs7-pin] { top: 18px; }
+.device-sheet .device-wire-hit { cursor: pointer; pointer-events: stroke; }
+.device-reference { display: grid; gap: 6px; padding: 6px; }
+.device-reference select { display: block; width: 100%; margin-top: 4px; font: inherit; }
+.device-reference > * { min-width: 0; }
+.device-details { border-top: 1px solid #aaa; font-size: 12px; }
+.device-details summary { padding: 5px; background: #ebf1fa; cursor: pointer; }

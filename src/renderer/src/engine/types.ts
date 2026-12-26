@@ -284,6 +284,8 @@ export interface PidIoPatch {
 }
 
 export interface AnalogIndicator extends ModuleDisplayProperties {
+  classInstance?: string
+  statusText?: string
   tag: string
   type: 'AI'
   description: string
@@ -457,6 +459,8 @@ export interface MotorModule extends ModuleDisplayProperties {
 }
 
 export interface ValveModule extends ModuleDisplayProperties {
+  twoStage?: boolean
+  bulk?: boolean
   descriptors?: DeviceStateDescriptors
   /** State names for a two-position device whose positions are not Open/Closed (for example a RECIRC/TRANSFER diverter).
    * Used for command buttons and state words when no deployed Named Set descriptors are mapped. */

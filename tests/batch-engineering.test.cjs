@@ -1,0 +1,211 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const test = require('node:test')
+const ts = require('typescript')
+for (const extension of ['.ts', '.tsx']) {
+  require.extensions[extension] = (module, filename) => {
+    module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX }
+    }).outputText, filename)
+  }
+}
+const React = require('react')
+const { renderToStaticMarkup } = require('react-dom/server')
+const { useStore } = require('../src/renderer/src/engine/store.ts')
+const engine = name => require('../src/renderer/src/engine/' + name + '.ts')
+const { useBatch } = engine('batchStore')
+const { useEm } = engine('emStore')
+const { useLibrary } = engine('libraryStore')
+const { useExecutive, defaultTransition } = engine('executive')
+const { useCampaigns } = engine('campaignManager')
+const { useHistorian } = engine('batchHistorian')
+const { useVc } = engine('versionControl')
+const { useSecurity } = engine('security')
+const { useSystem } = engine('systemPreferences')
+const { initializeSandbox, captureProject, restoreProject } = engine('sandboxSession')
+const { ValveFaceplate } = require('../src/renderer/src/faceplates/ValveFaceplate.tsx')
+const { useUi } = require('../src/renderer/src/ui/uiStore.ts')
+
+const b = useBatch.getState()
+const x = useExecutive.getState()
+const em = useEm.getState()
+const lib = useLibrary.getState()
+const camp = useCampaigns.getState()
+const hist = useHistorian.getState()
+const vc = useVc.getState()
+const done = r => { assert.equal(r.ok, true, r.error); return r.value }
+const advance = n => { for (let i = 0; i < n; i++) useStore.getState().tick(0.1) }
+const status = id => useExecutive.getState().batches.find(r => r.id === id)?.state
+
+global.window = { alert: () => {}, confirm: () => true }
+initializeSandbox()
+test.beforeEach(() => {
+  useSecurity.setState(useSecurity.getInitialState())
+  useSystem.setState(useSystem.getInitialState())
+  useStore.getState().newProject('pharma')
+})
+
+function buildUnit(withEquipment = false) {
+  const cell = done(b.createProcessCell(done(b.newProcessCellClass('General')), 'FEED'))
+  const cls = done(b.newUnitClass('General', 'FEED_TRAIN'))
+  const phase = done(b.newPhaseClass('General', 'FILL_STEP'))
+  done(b.assignPhaseClass(cls, phase))
+  if (withEquipment) {
+    const cat = done(em.newCategory(null))
+    const emName = done(em.newClass(cat, 'FEED_EM', 'Command driven', 'EM_COMMAND'))
+    done(em.addChild(emName, '2STAGE_VALVE'))
+    done(b.addModuleBlock(cls, emName, 'Private', false))
+  }
+  const unit = done(b.createUnitModule(cls, cell))
+  done(b.setUnitProps(unit, { workInProgress: false }))
+  done(b.setUnitPhaseProps(unit, phase, { phaseType: 'Controller' }))
+  done(b.assignUnit(unit, 'CTLR-01', true))
+  done(b.downloadUnit(unit, true))
+  return { unit, phase }
+}
+
+function buildOperation() {
+  const { unit, phase } = buildUnit()
+  done(x.setEnabled(true))
+  done(x.assignArea('FEED'))
+  const op = done(x.newRecipe('RUN_FEED'))
+  done(x.setRecipeProps(op, { equipment: { mode: 'Unit', name: unit }, workInProgress: false }))
+  const step = { name: 'FILL_STEP:1', phaseClass: phase, description: 'Fill' }
+  done(x.editDraft(op, d => {
+    d.steps.push(step)
+    d.transitions.push({ name: 'T1', condition: defaultTransition(step) })
+  }))
+  done(x.saveRecipe(op))
+  done(x.assignRecipe(op))
+  done(x.downloadEquipment())
+  done(x.downloadRecipe(op))
+  done(x.startService())
+  return op
+}
+
+test('instantiate, rename, assign and download a library module, then open its class in Studio', () => {
+  const ai = done(lib.createClassFromTemplate('ANALOG', 'General'))
+  const instance = done(lib.createInstance(ai, useStore.getState().areas[0]))
+  const tag = done(lib.renameInstance(instance, 'TI_SAND'))
+  assert.equal(useStore.getState().modules[instance], undefined)
+  done(lib.assignModule(tag, 'CTLR-01'))
+  assert.deepEqual(done(lib.downloadModule(tag)).downloaded, [tag])
+  useUi.getState().openStudio(tag)
+  assert.equal(useUi.getState().studioClass, ai)
+  assert.equal(useUi.getState().studioInstance, tag)
+})
+
+test('download an EM with a two-stage child and respect CAS ownership from both command paths', () => {
+  buildUnit(true)
+  const tag = Object.keys(useEm.getState().instances)[0]
+  assert.equal(done(em.setCommand(tag, 'Start')), 1)
+  const valve = Object.keys(useEm.getState().cmInstances)[0]
+  const read = () => useStore.getState().modules[valve]
+  done(b.setTwoStage(valve, 'BULK'))
+  assert.equal(read().bulk, true)
+  done(b.setDeviceMode(valve, 'CAS'))
+  assert.equal(b.setTwoStage(valve, 'CLOSE').ok, false)
+  useStore.getState().closeValve(valve)
+  assert.equal(read().commandedOpen, true)
+  // React SSR reads the initial Zustand snapshots. Expose the simulated device at the CAS step.
+  const initialPlant = useStore.getInitialState()
+  const initialBatch = useBatch.getInitialState()
+  const { modules } = initialPlant
+  const { dc } = initialBatch
+  initialPlant.modules = useStore.getState().modules
+  initialBatch.dc = useBatch.getState().dc
+  let html
+  try {
+    html = renderToStaticMarkup(React.createElement(ValveFaceplate, { tag: valve }))
+  } finally {
+    initialPlant.modules = modules
+    initialBatch.dc = dc
+  }
+  assert.match(html, /<option value="CAS" selected="">CAS|<option selected="">CAS/)
+  assert.match(html, /disabled=""[^>]*>Dribble/)
+  done(b.setDeviceMode(valve, 'AUTO'))
+  done(b.setTwoStage(valve, 'DRIBBLE'))
+  assert.equal(read().bulk, false)
+  done(b.setTwoStage(valve, 'CLOSE'))
+  useStore.getState().toggleInterlock(valve)
+  assert.equal(b.setTwoStage(valve, 'BULK').ok, false)
+})
+
+test('monitor a custom batch through hold, restart, completion, duplicate rejection and abort', () => {
+  const op = buildOperation()
+  done(hist.setEnabled(true))
+  assert.equal(hist.connect().ok, false)
+  done(hist.addInput('Batch Executive'))
+  done(hist.addOutput('C:\\History', 100))
+  done(x.downloadEquipment())
+  done(hist.connect())
+  done(hist.toggleService())
+  done(x.addBatch(op, 'QA_RUN', null))
+  assert.equal(x.addBatch(op, 'QA_RUN', null).ok, false)
+  done(x.batchCommand('QA_RUN', 'START'))
+  advance(1)
+  assert.equal(status('QA_RUN'), 'RUNNING')
+  done(x.batchCommand('QA_RUN', 'HOLD'))
+  advance(8)
+  assert.equal(status('QA_RUN'), 'HELD')
+  done(x.batchCommand('QA_RUN', 'RESTART'))
+  advance(80)
+  assert.equal(status('QA_RUN'), 'COMPLETE')
+  assert.ok(useHistorian.getState().batches.QA_RUN)
+  done(x.addBatch(op, 'OTHER', null))
+  done(x.batchCommand('OTHER', 'START'))
+  advance(1)
+  done(x.batchCommand('OTHER', 'ABORT'))
+  advance(8)
+  assert.equal(status('OTHER'), 'ABORTED')
+})
+
+test('campaign runs two lots automatically on one unit', () => {
+  const op = buildOperation()
+  done(camp.setProps({ enabled: true }))
+  done(camp.toggleService())
+  done(camp.createCampaign({ name: 'LOTS', nBatches: 2, maxActive: 1, recipe: op, formula: '', bindings: {} }))
+  done(camp.setMode('LOTS', 'Auto Start'))
+  advance(160)
+  assert.deepEqual(useExecutive.getState().batches.map(v => v.state), ['COMPLETE', 'COMPLETE'])
+})
+
+test('version control requires a server reconnect before check-out and check-in', () => {
+  const key = 'Recipe:' + buildOperation()
+  done(vc.configure({ enabled: true, displays: true }))
+  assert.equal(vc.checkOut(key).ok, false)
+  assert.equal(useSystem.getState().connectServer(), null)
+  done(vc.checkOut(key))
+  assert.ok(vc.isCheckedOut(key))
+  done(vc.checkIn(key, 'Approved'))
+  assert.equal(vc.isCheckedOut(key), null)
+})
+
+test('checkpoint restores a running recipe paused and clears project data on New', () => {
+  const op = buildOperation()
+  done(x.addBatch(op, 'RUN1', null))
+  done(x.batchCommand('RUN1', 'START'))
+  advance(1)
+  const saved = captureProject()
+  assert.equal(saved.data.security, undefined)
+  useStore.getState().newProject('blank')
+  assert.deepEqual(useExecutive.getState().recipes, {})
+  assert.deepEqual(useBatch.getState().units, {})
+  assert.ok(useStore.getState().namedSets.configured.EM_COMMAND)
+  const invalid = structuredClone(saved)
+  invalid.data.batch.step = 'overwrite'
+  assert.throws(() => restoreProject(invalid), /incompatible/)
+  assert.equal(status('RUN1'), undefined)
+  restoreProject(saved)
+  assert.equal(useStore.getState().running, false)
+  assert.equal(status('RUN1'), 'RUNNING')
+  useStore.getState().setRunning(true)
+  advance(100)
+  assert.equal(status('RUN1'), 'COMPLETE')
+  useStore.setState({ signaturePending: [{}] })
+  assert.throws(() => captureProject(), /signatures/)
+  useStore.setState({ signaturePending: [] })
+  useSecurity.setState({ locked: true })
+  assert.throws(() => restoreProject(saved), /Can Configure/)
+})

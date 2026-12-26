@@ -1,3 +1,14 @@
+import { askValue } from '../components/AppNotices'
+import { ClassReferences, EngineeringClasses, CLASS_DRAG, type EngineeringSelection } from '../components/EngineeringClasses'
+import { BatchDetail, ProcessCellRows, DRAG_PCELL_CLASS, DRAG_MODULE, batchLabel, useBatchEnabled } from '../components/BatchExplorer'
+import { ExecutiveRows, RecipesTree } from '../components/ExecutiveUi'
+import { useBatchUi } from '../ui/batchUi'
+import { useBatch } from '../engine/batchStore'
+import { useLibrary } from '../engine/libraryStore'
+import { useVcUi, vcMenuItems } from '../components/VersionControlUi'
+import { useCampUi } from '../components/CampaignUi'
+import { useHistUi } from '../components/HistorianUi'
+import { alertResult, ControllerDownloadDialog, InstanceContents, ContextMenu, useMenu } from '../components/LibraryExplorer'
 import { useEffect, useState } from 'react'
 import { useStore } from '../engine/store'
 import { useUi } from '../ui/uiStore'
@@ -133,6 +144,17 @@ export function ExplorerDisplay(): JSX.Element {
     }
   }
 
+  const [engineering, setEngineering] = useState<EngineeringSelection | null>(null)
+  const [controllerDownload, setControllerDownload] = useState<string | null>(null)
+  const [objectMenu, setObjectMenu] = useMenu()
+  const { batch, aum } = useBatchEnabled()
+  const cells = useBatch(s => s.processCells)
+  const contained = useBatch(s => s.contained)
+  const cellMembers = useBatch(s => s.cellMembers)
+  const instances = useLibrary(s => s.instances)
+  const assignments = useLibrary(s => s.assignments)
+  const batchSel = engineering?.t === 'cmClass' || engineering?.t === 'cmCategory' ? null : engineering
+  const treeSelection = batchSel ? { kind: 'batch', sel: batchSel } : null
   const [current, setCurrent] = useState('root')
   const [picked, setPicked] = useState<string | null>(null)
   const [template, setTemplate] = useState<PaletteItem>()
@@ -141,7 +163,12 @@ export function ExplorerDisplay(): JSX.Element {
   const navigate = useUi(s => s.navigate)
   const controllers = useStore(s => s.hardware.controllers)
   const recipes = useStore(s => s.recipes)
+  const browseEngineering = (item: EngineeringSelection): void => {
+    setPicked(null)
+    setEngineering(item)
+  }
   const activate = (item: Entry): void => {
+    setEngineering(null)
     setCurrent(item.key)
     setPicked(null)
     setSetupView(item.view ?? 'modules')
@@ -222,6 +249,7 @@ export function ExplorerDisplay(): JSX.Element {
         }
       })))
   ], 'Database')
+  library.children?.push(folder('advanced', 'Advanced Definitions', 'folder', []))
   const network = folder('network', 'Physical Network', 'network', [
     folder('proplus', 'ProfessionalPLUS (simulated)', 'workstation', [setup('licensing', 'Licensing Properties')]),
     folder('control', 'Control Network', 'ctlnet', Object.keys(controllers).map(name => ({
@@ -230,7 +258,7 @@ export function ExplorerDisplay(): JSX.Element {
     })))
   ])
   const system = folder('system', 'System Configuration', 'sysconfig', [
-    folder('recipes', 'Recipes', 'recipes', Object.values(recipes).map(recipe => ({
+    folder('recipes', 'Local Reactor Recipes', 'recipes', Object.values(recipes).map(recipe => ({
       key: 'recipe:' + recipe.name, name: recipe.name, type: recipe.description,
       icon: <DvIcon kind="item" />, execute: () => useUi.getState().openRecipe(recipe.name)
     }))), setupFolder, strategies, network
@@ -272,6 +300,12 @@ export function ExplorerDisplay(): JSX.Element {
     item.execute?.()
   }
   const launchStudio = (): void => {
+    const ui = useUi.getState()
+    if (engineering?.t === 'cmClass') return ui.openClassStudio(engineering.name)
+    if (engineering?.t === 'emClass') return ui.openEmStudio(engineering.name)
+    if (engineering?.t === 'class' && engineering.cls === 'phase') return ui.openPhaseStudio(engineering.name)
+    if (engineering?.t === 'uphase') return ui.openPhaseStudio(engineering.phase)
+    if (engineering) return navigate('studio')
     if (target.menu === 'module' || target.menu === 'em' || target.menu === 'sfc') openEntry(target)
     else navigate('studio')
   }
@@ -293,12 +327,37 @@ export function ExplorerDisplay(): JSX.Element {
         }} /> : undefined
   const renderNode = (item: Entry, depth: number): JSX.Element => {
     const expanded = !!open[item.key]
-    const canOpen = !!item.children?.length
-    return <TreeRow key={item.key} depth={depth} open={expanded} selected={item.key === active.key}
-      drag={item.template ? { type: TEMPLATE_DRAG, value: item.key } : undefined}
-      drop={item.menu === 'area' || item.menu === 'em' ? {
-        accepts: [TEMPLATE_DRAG],
-        onDrop: (_, key) => {
+    const hasBatchCell = aum && item.menu === 'area' && Object.values(cells).some(c => c.area === item.area)
+    const canOpen = !!item.children?.length || hasBatchCell || item.key === 'advanced'
+    const isController = item.key.startsWith('ctl:')
+    return <TreeRow key={item.key} depth={depth} open={expanded} selected={!engineering && item.key === active.key}
+      drag={item.template ? { type: TEMPLATE_DRAG, value: item.key }
+        : item.menu === 'module' ? { type: DRAG_MODULE, value: item.name }
+        : item.menu === 'area' ? { type: 'application/x-bl-area', value: item.name } : undefined}
+      drop={isController ? {
+        accepts: ['application/x-bl-area', DRAG_MODULE],
+        onDrop: (type, tag) => {
+          if (type === DRAG_MODULE) alertResult(useLibrary.getState().assignModule(tag, item.name))
+          else alertResult(useLibrary.getState().assignArea(tag, item.name))
+          activate(item)
+        }
+      } : item.menu === 'area' || item.menu === 'em' ? {
+        accepts: item.menu === 'em' ? [TEMPLATE_DRAG] : [TEMPLATE_DRAG, DRAG_PCELL_CLASS, CLASS_DRAG],
+        onDrop: (type, key) => {
+          if (type === DRAG_PCELL_CLASS) {
+            const r = useBatch.getState().createProcessCell(key, item.name)
+            if (alertResult(r)) {
+              setOpen(o => ({ ...o, [item.key]: true }))
+              browseEngineering({ t: 'cell', name: r.value })
+              useBatchUi.getState().setRenaming({ kind: 'cell', name: r.value })
+            }
+            return
+          }
+          if (type === CLASS_DRAG) {
+            const r = useLibrary.getState().createInstance(key, item.name)
+            if (alertResult(r)) useUi.getState().focusExplorer(r.value)
+            return
+          }
           const source = entries.get(key)?.template
           if (!source || !item.area) return
           activate(item)
@@ -312,7 +371,13 @@ export function ExplorerDisplay(): JSX.Element {
       dataAttr={{ 'data-node': item.key, 'data-sfc-module': item.menu === 'sfc' ? item.name : undefined,
         'data-equipment-module': item.parentEm }}
       onClick={() => activate(item)} onDoubleClick={item.execute ? () => openEntry(item) : undefined}
-      onContextMenu={item.menu ? e => context(item, e) : undefined}
+      onContextMenu={isController ? e => {
+        activate(item)
+        setObjectMenu({ label: item.name, x: e.clientX, y: e.clientY, items: [
+          { label: 'Download Controller...', onClick: () => setControllerDownload(item.name) },
+          { label: 'Properties', onClick: item.execute }
+        ] })
+      } : item.menu ? e => context(item, e) : undefined}
       onKeyDown={e => {
         if (e.key === 'Enter') openEntry(item)
         else if (e.key === 'ArrowRight' && canOpen && !expanded) toggle(item.key)
@@ -324,7 +389,21 @@ export function ExplorerDisplay(): JSX.Element {
         } else return
         e.preventDefault()
       }}>
-      {expanded && item.children?.map(child => renderNode(child, depth + 1))}
+      {expanded && item.key === 'advanced' && <EngineeringClasses depth={depth + 1} units={aum}
+        sel={engineering} onSelect={browseEngineering} />}
+      {expanded && item.key === 'system' && batch && <RecipesTree depth={depth + 1} selection={treeSelection}
+        onSelect={s => browseEngineering(s.sel)} />}
+      {expanded && item.key === 'proplus' && batch && <ExecutiveRows depth={depth + 1} selection={treeSelection}
+        onSelect={s => browseEngineering(s.sel)} />}
+      {expanded && hasBatchCell && <ProcessCellRows area={item.name} depth={depth + 1} sel={batchSel}
+        onSelect={browseEngineering} onModuleSelect={tag => useUi.getState().focusExplorer(tag)}
+        moduleSelected={tag => !engineering && active.key === 'mod:' + tag}
+        renderModule={(tag, level) => {
+          const child = entries.get('mod:' + tag)
+          return child && renderNode(child, level)
+        }} />}
+      {expanded && item.children?.filter(c => !aum || c.menu !== 'module' ||
+        (!contained[c.name] && !cellMembers[c.name])).map(child => renderNode(child, depth + 1))}
     </TreeRow>
   }
   const createControl = (): void => {
@@ -332,11 +411,19 @@ export function ExplorerDisplay(): JSX.Element {
     setNewModuleEm(target.menu === 'em' ? target.name : undefined)
     setCreateArea(selectedArea)
   }
-  const canDelete = target.menu === 'em' || (target.menu === 'module' && !BUILTIN_TAGS.has(target.name))
+  const renameInstance = async (tag: string): Promise<void> => {
+    const next = await askValue('Module tag', tag)
+    if (!next || next === tag) return
+    const result = useLibrary.getState().renameInstance(tag, next)
+    if (alertResult(result)) useUi.getState().focusExplorer(result.value)
+  }
+  const canDelete = !engineering && (target.menu === 'em' || (target.menu === 'module' && !BUILTIN_TAGS.has(target.name)))
   const remove = (): void => {
     if (!canDelete || !window.confirm('Delete ' + target.name + '?')) return
     if (target.menu === 'em') deleteEquipmentModule(target.name)
-    else deleteModule(target.name)
+    else if (instances[target.name]) {
+      if (!alertResult(useLibrary.getState().deleteInstance(target.name))) return
+    } else deleteModule(target.name)
     select(null)
     activate(entries.get(parents.get(target.key) ?? '') ?? root)
   }
@@ -368,12 +455,17 @@ export function ExplorerDisplay(): JSX.Element {
       <DvMenuBar menus={[
         { label: 'File', items: [
           { label: 'New', submenu: newItems },
+          { label: 'Connect to Server', onClick: () => {
+            const error = useSystem.getState().connectServer()
+            if (error) window.alert(error)
+          } },
           { label: 'Export / Import…', onClick: () => lookUp('export') },
           { label: 'Exit', onClick: () => useWindows.getState().close('explorer') }
         ] },
         { label: 'Edit', items: [
           { label: 'Find…', onClick: findItem },
-          { label: 'Rename', disabled: target.menu !== 'area' ? disabled : undefined, onClick: () => {
+          { label: 'Rename', disabled: target.menu !== 'area' && !instances[target.name] ? disabled : undefined, onClick: () => {
+            if (instances[target.name]) { void renameInstance(target.name); return }
             reveal(target); setEditingArea({ original: target.name, value: target.name })
           } },
           { label: 'Delete', disabled: canDelete ? undefined : disabled, onClick: remove }
@@ -393,12 +485,22 @@ export function ExplorerDisplay(): JSX.Element {
         ] },
         { label: 'Applications', items: [
           { label: 'Control Studio', onClick: launchStudio },
+          { label: 'Recipe Studio', onClick: () => navigate('recipestudio') },
+          { label: 'Batch Operator Interface', onClick: () => navigate('boi') },
+          { label: 'Batch Application Manager', onClick: () => navigate('batchmgr') },
+          { label: 'Batch History View', onClick: () => navigate('histview') },
           { label: 'Batch Operator', onClick: () => navigate('batch') },
           { label: 'SFC Charts', onClick: () => navigate('sfc') },
           { label: 'Display Builder', onClick: () => navigate('builder') },
           { label: 'Event Journal', onClick: () => navigate('journal') }
         ] },
         { label: 'Tools', items: [
+          { label: 'Version Control...', onClick: () => useVcUi.getState().open({ t: 'config' }) },
+          { label: 'Create or Restore Snapshot...', onClick: () => useVcUi.getState().open({ t: 'snapshot' }) },
+          { label: 'Recipe Authorization...', onClick: () => useVcUi.getState().open({ t: 'signers' }) },
+          { label: 'Batch Historian Properties...', onClick: () => useHistUi.getState().open() },
+          { label: 'Campaign Manager Properties...', onClick: () => useCampUi.getState().open('props') },
+          { label: 'Campaign Client Configuration...', onClick: () => useCampUi.getState().open('clientConfig') },
           { label: 'User Manager', onClick: () => navigate('users') },
           { label: 'System Preferences', onClick: () => navigate('system') },
           { label: 'I/O Configuration', onClick: () => navigate('hardware') }
@@ -456,9 +558,23 @@ export function ExplorerDisplay(): JSX.Element {
         <PaneResizer axis="x" sign={1} value={treeWidth} min={180} max={960}
           onChange={setTreeWidth} label="Resize explorer tree" />
         <div className="explorer-detail">
-          <div className="dvx-pane-head">Contents of '{active.name}'</div>
+          <div className="dvx-pane-head">Contents of '{batchSel ? batchLabel(batchSel) : (engineering && 'name' in engineering && engineering.name) || active.name}'</div>
           <div className="dvx-detail-body">
-          {active.children && !active.view ? (
+          {batchSel ? <BatchDetail sel={batchSel} onSelect={browseEngineering} />
+            : engineering?.t === 'cmClass' ? <ClassReferences name={engineering.name} />
+            : engineering?.t === 'cmCategory' || active.key === 'advanced' ?
+              <div className="exp-empty">Expand the library folders. Right-click a category to create a class.
+                Drag a control module class or process cell class to a plant area.</div>
+            : selected && instances[selected.tag] ? <>
+              <label className="dvx-actions">Controller
+                <select value={assignments[selected.tag] ?? ''} onChange={e =>
+                  alertResult(useLibrary.getState().assignModule(selected.tag, e.target.value || null))}>
+                  <option value="">Unassigned</option>
+                  {Object.keys(controllers).map(tag => <option key={tag}>{tag}</option>)}
+                </select>
+              </label>
+              <InstanceContents tag={selected.tag} />
+            </> : active.children && !active.view ? (
             <div className="dvx-contents">
               {active.key === 'network' && <div className="dvx-actions">
                 <button className="tbtn sm" onClick={() => navigate('hardware')}>Open Physical Network</button>
@@ -496,6 +612,7 @@ export function ExplorerDisplay(): JSX.Element {
                 {active.key.startsWith('ctl:') ? 'Open Physical Network' :
                   active.key.startsWith('recipe:') ? 'Open Recipe Studio' : 'New Control Module…'}
               </button>
+              {active.key.startsWith('ctl:') && <button className="tbtn sm" onClick={() => setControllerDownload(active.name)}>Download Controller…</button>}
               <span>{active.type}</span>
             </div>
           ) : <>
@@ -569,6 +686,8 @@ export function ExplorerDisplay(): JSX.Element {
         <p>Press Ctrl+F to find an item. Choose a Library template to create a module in a site area.</p>
         <button className="tbtn sm" onClick={() => setHelp(false)}>Close</button>
       </SimulatorDialog>}
+      {objectMenu && <ContextMenu menu={objectMenu} onClose={() => setObjectMenu(null)} />}
+      {controllerDownload && <ControllerDownloadDialog controller={controllerDownload} onClose={() => setControllerDownload(null)} />}
       {menu && (
         <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
           {menu.kind === 'namedSets' ? (
@@ -675,6 +794,13 @@ export function ExplorerDisplay(): JSX.Element {
                 Open Faceplate
               </button>
               <button className="ctx-item" onClick={() => setMenu(null)}>Properties…</button>
+              {instances[menu.target] && <button className="ctx-item" onClick={() => {
+                setMenu(null)
+                void renameInstance(menu.target)
+              }}>Rename...</button>}
+              {vcMenuItems('Module:' + menu.target).map(action => action.separator ? null :
+                <button className="ctx-item" key={action.label} disabled={!!action.disabled} title={action.disabled}
+                  onClick={() => { setMenu(null); action.onClick?.() }}>{action.label}</button>)}
               {!BUILTIN_TAGS.has(menu.target) && (
                 <button
                   className="ctx-item danger"

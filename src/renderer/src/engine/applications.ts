@@ -44,7 +44,7 @@ export const DELTAV_APPLICATIONS: DeltaVApplication[] = [
     id: 'control-studio', native: 'Control Studio', role: 'Engineering', display: 'studio',
     does: ['Inspect equipment members, drill down to a control module or chart and return to the owning equipment',
       'Search the block palette, edit parameters and alarms, wire function blocks, save, download and go online'],
-    notSupported: ['Command-driven and state-driven equipment module class editors', 'Block clipboard and unmanaged algorithm lifecycle parity'],
+    notSupported: ['Block clipboard and unmanaged algorithm lifecycle parity'],
     keys: ['CAN_CONFIGURE', 'CAN_DOWNLOAD']
   },
   {
@@ -72,7 +72,58 @@ export const DELTAV_APPLICATIONS: DeltaVApplication[] = [
     keys: ['SYSTEM_ADMIN']
   },
   {
-    id: 'batch', native: 'Batch Operator Interface and Recipe Studio', role: 'Operate', display: 'batch',
+    id: 'batchhelp', native: 'DeltaV Operate unit and phase faceplates (BatchHelp picture)', role: 'Operate', display: 'batchhelp',
+    does: ['Load and unload unit phases, toggle the phase owner, send Start/Hold/Restart/Stop/Abort/Reset commands and edit batch input parameters'],
+    notSupported: ['Control of physical devices'],
+    keys: ['BATCH_OPERATE']
+  },
+  {
+    id: 'recipe-studio', native: 'Recipe Studio', role: 'Engineering', display: 'recipestudio',
+    does: ['Build unit based operations (steps, transitions), defer batch input parameters to recipe parameters, create formulas, save'],
+    notSupported: ['The full PFC palette, graphics and recipe simulator'],
+    keys: ['CAN_CONFIGURE']
+  },
+  {
+    id: 'batch-manager', native: 'DeltaV Batch Application Manager', role: 'Administration', display: 'batchmgr',
+    does: ['Start and stop the Batch Executive service and Verify Phases, and start and stop the Campaign Manager service (Advanced: purge)'],
+    notSupported: ['Multiple Batch Executive subsystems'],
+    keys: []
+  },
+  {
+    id: 'historian-admin', native: 'DeltaV Historian Administration Tool', role: 'Administration', display: 'histadmin',
+    does: ['Connect to the Batch Historian server, start and stop the Historian service, create archive databases and folders, archive batches and events, and configure maintenance'],
+    notSupported: ['Backup and restore of the real SQL databases', 'Multiple Batch Historian servers or database sizing'],
+    keys: []
+  },
+  {
+    id: 'batch-history-view', native: 'DeltaV Batch History View', role: 'Diagnostics', display: 'histview',
+    does: ['Browse collected batches, expand the batch chart to unit phases, list and comment batch events, compare two batches and trend a module over a phase'],
+    notSupported: ['Crystal Reports and the Process History View add-ins', 'Printing and exporting history'],
+    keys: []
+  },
+  {
+    id: 'campaign-manager', native: 'DeltaV Campaign Manager Operator Interface', role: 'Operate', display: 'campaigns',
+    does: ['Create campaigns from a base recipe, edit batches, add batches to the Batch Executive and start them, and run a campaign in Manual, Auto Release or Auto Start mode'],
+    notSupported: ['Product scaling inside the recipe (scale is stored only)', 'Campaign reports and electronic signatures on campaign actions'],
+    keys: []
+  },
+  {
+    id: 'boi', native: 'DeltaV Batch Operator Interface', role: 'Operate', display: 'boi',
+    does: ['Batch List, PFC with comments, event journal, unacknowledged prompts, phase control, arbitration, alarm summary and active phases'],
+    notSupported: ['Procedure as table, client configuration tool and electronic signatures on batch actions'],
+    keys: ['BATCH_OPERATE']
+  },
+  {
+    id: 'batchlist', native: 'Batch List View', role: 'Operate', display: 'batchlist',
+    does: ['Inspect active and completed batches in the simulated executive'],
+    notSupported: ['Remote batch servers'], keys: ['BATCH_OPERATE']
+  },
+  {
+    id: 'unackprompts', native: 'Unacknowledged Prompts', role: 'Operate', display: 'unackprompts',
+    does: ['Inspect and answer outstanding batch prompts'], notSupported: ['External prompt delivery'], keys: ['BATCH_OPERATE']
+  },
+  {
+    id: 'batch', native: 'Local reactor batch and formula editor', role: 'Operate', display: 'batch',
     does: ['Start, hold, restart, stop and abort a batch; select and edit recipes'],
     notSupported: ['DeltaV Batch Executive services and unit procedures', 'Batch history and reporting'],
     keys: ['BATCH_OPERATE', 'BUILD_RECIPES']

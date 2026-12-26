@@ -20,6 +20,15 @@ export type DisplayId =
   | 'explorer'
   | 'studio'
   | 'batch'
+  | 'batchhelp'
+  | 'batchlist'
+  | 'unackprompts'
+  | 'histadmin'
+  | 'histview'
+  | 'campaigns'
+  | 'boi'
+  | 'recipestudio'
+  | 'batchmgr'
   | 'sfc'
   | 'builder'
   | 'workshops'
@@ -42,6 +51,12 @@ export interface OpenFaceplate {
   z: number
 }
 
+export const studioHooks = { close: (): void => {} }
+const emptyStudio = {
+  studioTag: null, studioMember: null, studioKind: 'control' as const,
+  studioClass: null, studioInstance: null, studioPhase: null, studioComposite: null, studioEm: null,
+}
+
 type StudioKind = 'control' | 'equipment'
 
 interface UiState {
@@ -59,6 +74,19 @@ interface UiState {
   pidDetailTag: string | null
   closePidDetail: () => void
   selectedTag: string | null
+  studioClass: string | null
+  studioInstance: string | null
+  openClassStudio: (className: string, instance?: string) => void
+  closeClassStudio: () => void
+  /** Phase Class open in Control Studio (optionally drilled into a composite). */
+  studioPhase: string | null
+  studioComposite: string | null
+  openPhaseStudio: (phaseClass: string, composite?: string) => void
+  closePhaseStudio: () => void
+  /** Control Studio on an Equipment Module Class, or on-line on an equipment module instance. */
+  studioEm: { className: string; instance: string | null; block: string | null } | null
+  openEmStudio: (className: string, instance?: string | null, block?: string | null) => void
+  closeEmStudio: () => void
   studioTag: string | null
   studioKind: StudioKind
   studioMember: string | null
@@ -127,9 +155,23 @@ export const useUi = create<UiState>((set, get) => ({
   pidDetailTag: null,
   closePidDetail: () => set({ pidDetailTag: null }),
   selectedTag: null,
-  studioTag: null,
-  studioKind: 'control',
-  studioMember: null,
+  ...emptyStudio,
+  openClassStudio: (studioClass, instance) => {
+    set({ ...emptyStudio, studioClass, studioInstance: instance ?? null, studioTag: instance ?? null })
+    get().navigate('studio')
+  },
+  openPhaseStudio: (studioPhase, composite) => {
+    set({ ...emptyStudio, studioPhase, studioComposite: composite ?? null })
+    get().navigate('studio')
+  },
+  openEmStudio: (className, instance, block) => {
+    set({ ...emptyStudio, studioEm: { className, instance: instance ?? null, block: block ?? null } })
+    get().navigate('studio')
+  },
+  closeClassStudio: () => { set(emptyStudio); studioHooks.close() },
+  closePhaseStudio: () => { set(emptyStudio); studioHooks.close() },
+  closeEmStudio: () => { set(emptyStudio); studioHooks.close() },
+
   explorerTarget: null,
   recipeTarget: null,
   controllerTarget: null,
@@ -199,11 +241,17 @@ export const useUi = create<UiState>((set, get) => ({
 
   select: (selectedTag) => set({ selectedTag }),
 
-  openStudio: (tag, studioKind = 'control', member) =>
+  openStudio: (tag, studioKind = 'control', member) => {
+    const live = useStore.getState().modules[tag]
+    if (studioKind === 'control' && live?.type === 'AI' && live.classInstance) {
+      get().openClassStudio(live.classInstance, tag)
+      return
+    }
     set((s) => {
       const history = s.display === 'studio' ? s.history : s.history.slice(0, s.histIndex + 1).concat('studio')
       const pictureHistory = s.display === 'studio' ? s.pictureHistory : s.pictureHistory.slice(0, s.histIndex + 1).concat(null)
       return {
+        ...emptyStudio,
         studioTag: tag,
         studioKind,
         studioMember: member ?? null,
@@ -213,7 +261,8 @@ export const useUi = create<UiState>((set, get) => ({
         pictureHistory,
         histIndex: history.length - 1
       }
-    }),
+    })
+  },
 
   openSfc: name => {
     const key = name.trim().toUpperCase()
@@ -233,9 +282,8 @@ export const useUi = create<UiState>((set, get) => ({
       faceplates: [],
       pidDetailTag: null,
       selectedTag: null,
-      studioTag: null,
-      studioKind: 'control',
-      studioMember: null,
+      ...emptyStudio,
+
       explorerTarget: null,
       recipeTarget: null,
       controllerTarget: null,

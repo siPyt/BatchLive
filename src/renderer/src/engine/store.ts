@@ -447,6 +447,16 @@ function makeDefaultSfcs(): Record<string, SfcDef> {
   }
 }
 
+// Registered by the sandbox at startup to keep project changes and device commands in sync.
+export const projectHooks = {
+  newProject: () => {},
+  inCascade: (_tag: string) => false
+}
+
+export function restoreSimulationBaseline(state: PlantState): void {
+  simulationBaseline = { process: { ...state.process }, photoPlant: state.photoPlant }
+}
+
 export const useStore = create<StoreState>((set, get) => ({
   ...initial,
   addPhotoPlant: () => {
@@ -1222,6 +1232,7 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   startMotor: (tag) => {
+    if (projectHooks.inCascade(tag)) return
     if (!requireUnlockedLock('CONTROL', `Start ${tag}`)) return
     if (gateSignature(set, get, tag, ['SP_D'], 'SP_D := 1', () => get().startMotor(tag))) return
     const module = get().modules[tag]
@@ -1237,6 +1248,7 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   stopMotor: (tag) => {
+    if (projectHooks.inCascade(tag)) return
     if (!requireUnlockedLock('CONTROL', `Stop ${tag}`)) return
     if (gateSignature(set, get, tag, ['SP_D'], 'SP_D := 0', () => get().stopMotor(tag))) return
     const module = get().modules[tag]
@@ -1248,6 +1260,7 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   openValve: (tag) => {
+    if (projectHooks.inCascade(tag)) return
     if (!requireUnlockedLock('CONTROL', `Open ${tag}`)) return
     if (gateSignature(set, get, tag, ['SP_D'], 'SP_D := 1', () => get().openValve(tag))) return
     const module = get().modules[tag]
@@ -1263,6 +1276,7 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   closeValve: (tag) => {
+    if (projectHooks.inCascade(tag)) return
     if (!requireUnlockedLock('CONTROL', `Close ${tag}`)) return
     if (gateSignature(set, get, tag, ['SP_D'], 'SP_D := 0', () => get().closeValve(tag))) return
     const module = get().modules[tag]
@@ -4002,7 +4016,7 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   newProject: (kind) => {
-    if (!useSecurity.getState().requireLock('CAN_CONFIGURE', `New Project (${kind})`)) return
+    if (!requireUnlockedLock('CAN_CONFIGURE', `New Project (${kind})`)) return
     const base = kind === 'blank' ? buildBlankPlant() : installPhotoPlant(buildInitialPlant()).plant
     const freshHierarchy = makeDefaultHierarchy(base.areas, makeDefaultEquipment())
     simulationBaseline = { process: { ...base.process }, photoPlant: kind === 'blank' ? undefined : base.photoPlant }
@@ -4035,6 +4049,7 @@ export const useStore = create<StoreState>((set, get) => ({
       downloadStatusChecks: {},
       rev: get().rev + 1
     })
+    projectHooks.newProject()
   }
 }))
 
@@ -4091,6 +4106,10 @@ registerAreaResolver((action) => {
 let signatureBypass = false
 let nextSignatureId = 1
 const pendingSignatureWrites = new Map<number, () => void>()
+
+export function gateOperatorWrite(tag: string, parameters: string[], valueText: string, apply: () => void): boolean {
+  return gateSignature(useStore.setState, useStore.getState, tag, parameters, valueText, apply)
+}
 
 function gateSignature(
   set: (partial: Partial<StoreState> | ((state: StoreState) => Partial<StoreState>)) => void,

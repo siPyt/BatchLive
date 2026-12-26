@@ -1,3 +1,9 @@
+export const BATCH_FUNCTIONS = [
+  'BATCH_ABORT', 'BATCH_ACK_PROMPT', 'BATCH_ACQUIRE_RELEASE', 'BATCH_ACQUIRE_REORDER', 'BATCH_ACTION_VERIFY', 'BATCH_ACTIVE_STEP_CHANGE', 'BATCH_ADD',
+  'BATCH_AUTO', 'BATCH_CLEAR_FAILURES', 'BATCH_HOLD', 'BATCH_MANUAL', 'BATCH_PARAMETERS', 'BATCH_PAUSE', 'BATCH_REMOVE', 'BATCH_RESET', 'BATCH_RESTART',
+  'BATCH_RESUME', 'BATCH_SINGLE_STEP', 'BATCH_START', 'BATCH_STOP', 'BATCH_USER_COMMENTS'
+] as const
+export type BatchFunction = (typeof BATCH_FUNCTIONS)[number]
 import type { LockType } from './security'
 
 // ---------------------------------------------------------------------------
@@ -134,7 +140,19 @@ export const SECURITY_TARGETS: SecurityTarget[] = [
   t('function', 'fn-module-delete', 'Delete a module or SFC', 'CAN_CONFIGURE', /^Delete (module|SFC) /),
   t('function', 'fn-equipment-module', 'Create, delete and assign Equipment Modules', 'CAN_CONFIGURE',
     /^(Create|Delete) Equipment Module |^Assign .+ to Equipment Module$/),
-  t('function', 'fn-new-project', 'New Project', 'CAN_CONFIGURE', /^New Project /)
+  t('function', 'fn-new-project', 'New Project', 'CAN_CONFIGURE', /^New Project /),
+  t('function', 'fn-library-config', 'Library: categories, control module classes and class-based modules', 'CAN_CONFIGURE',
+    /^(Create|Rename|Delete|Move) (library category|control module class|class-based module) |^(Create|Rename|Delete|Save) Composite Template |^Create Control Module Class from |^Edit Control Module Class |^Instantiate \S+ in \S+$|^Save control module class |^Configure class-based module |^Assign .+ to controller /),
+  t('function', 'fn-library-download', 'Download a controller, I/O card or class-based module', 'CAN_DOWNLOAD',
+    /^Download (controller|class-based module|unit module|unit phase|I\/O card) /),
+  t('function', 'fn-batch-config', 'Batch: process cell, unit and phase classes, aliases, process cells, unit modules and unit phases', 'CAN_CONFIGURE',
+    /^(Create|Rename|Delete) (batch category|process cell class|unit class|phase class|process cell|unit module|alias|phase parameter) |^Save phase class |^Import phase class |^Configure (unit class|phase class|unit module|unit phase|alias|arbitration of) |^Assign .+ to (unit module|process cell|unit class) |^Assign .+ to plant area$/),
+  t('function', 'fn-module-classes', 'Module classes: equipment module classes, module blocks and module instances', 'CAN_CONFIGURE',
+    /^(Create|Rename|Delete|Configure|Save) equipment module class |^(Add|Rename|Remove|Bind) module block |^(Rename|Delete|Configure) site module |^Delete assignment of /),
+  t('function', 'fn-em-command', 'Command equipment modules (A_COMMAND), two stage valves and device target modes', 'CONTROL', /^Command (equipment module|two stage valve|target mode of) /),
+  t('function', 'fn-unit-phase', 'Load, command, own and write parameters of unit phases', 'BATCH_OPERATE',
+    /^(Load|Unload|Command|Write parameter of|Clear request of|Change owner of) unit phase /),
+  ...BATCH_FUNCTIONS.map((name) => t('function', `fn-${name.toLowerCase().replace(/_/g, '-')}`, name, 'BATCH_OPERATE', new RegExp(`^Batch function ${name}$`)))
 ]
 
 export function findSecurityTarget(lock: LockType, action: string): SecurityTarget | undefined {

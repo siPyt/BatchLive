@@ -1,3 +1,4 @@
+import { useBatch } from '../engine/batchStore'
 import { useStore } from '../engine/store'
 import type { ValveModule } from '../engine/types'
 import { dcStateInfo, fmt } from '../utils/format'
@@ -16,6 +17,8 @@ export function ValveFaceplate({ tag }: { tag: string }): JSX.Element | null {
   const binding = useStore((s) => s.hardware.deviceBindings?.[tag])
   const managed = useStore(s => !!s.deviceLifecycle[tag])
   const namedSets = useStore(s => s.namedSets)
+  const remoteMode = useBatch(s => s.dc[tag]?.mode)
+  const casOwned = remoteMode === 'CAS'
   if (!m) return null
 
   const { label: stateLabel, color: stateColor } = dcStateInfo(m.dcState)
@@ -24,27 +27,34 @@ export function ValveFaceplate({ tag }: { tag: string }): JSX.Element | null {
   const activeLabel = deviceDescriptorLabel(m, namedSets, 'command', true).label
   const passiveLabel = deviceDescriptorLabel(m, namedSets, 'command', false).label
   const feedbackLabel = deviceDescriptorLabel(m, namedSets, 'feedback', m.open).label
-  const openDisabled = !!descriptorError || m.downloaded === false || m.interlock || m.locked || (m.permissiveRequired && !m.permissiveOk && !m.open)
-  // DeltaV DCC modules show MODE as CAS when an interlock/FB tag drives the
-  // command automatically (commandSource set), MAN for direct operator control.
-  const dvMode = m.commandSource ? 'CAS' : 'MAN'
+  const openDisabled = casOwned || !!descriptorError || m.downloaded === false || m.interlock || m.locked || (m.permissiveRequired && !m.permissiveOk && !m.open)
+  const dvMode = remoteMode ?? (m.commandSource ? 'CAS' : 'AUTO')
 
   return (
     <div className="fp-body">
       <div className="fp-state-word" style={{ color: m.open ? 'var(--dv-run)' : 'var(--dv-text)' }}>
-        {m.stateNames ? feedbackLabel : m.open ? 'OPEN' : 'CLOSED'}
+        {m.twoStage ? (transiting ? 'TRAVEL' : m.open ? (m.bulk ? 'BULK' : 'DRIBBLE') : 'CLOSED') : m.stateNames ? feedbackLabel : m.open ? 'OPEN' : 'CLOSED'}
       </div>
 
-      <div className="fp-row">
+      {m.twoStage ? <div className="fp-row" data-two-stage={tag}>
+        {(['CLOSE', 'DRIBBLE', 'BULK'] as const).map(p => {
+          const active = p === 'CLOSE' ? !m.commandedOpen : m.commandedOpen && (p === 'BULK') === !!m.bulk
+          return <button key={p} className={'fp-btn ' + (p === 'CLOSE' ? 'stop' : 'run') + (active ? ' active' : '')} disabled={casOwned || (p !== 'CLOSE' && openDisabled)} title={casOwned ? 'In CAS the phase or equipment module owns the setpoint; set Req. Mode to AUTO to operate it here' : undefined}
+            onClick={() => { const r = useBatch.getState().setTwoStage(tag, p); if (!r.ok) window.alert(r.error) }}>{p === 'CLOSE' ? 'Close' : p === 'DRIBBLE' ? 'Dribble' : 'Bulk'}</button>
+        })}
+      </div> : <div className="fp-row">
         <button className={'fp-btn run' + (m.commandedOpen ? ' active' : '')} disabled={openDisabled} onClick={() => openValve(tag)}>
           {activeLabel}
         </button>
-        <button className={'fp-btn stop' + (!m.commandedOpen ? ' active' : '')} onClick={() => closeValve(tag)}>
+        <button className={'fp-btn stop' + (!m.commandedOpen ? ' active' : '')} disabled={casOwned} onClick={() => closeValve(tag)}>
           {passiveLabel}
         </button>
-      </div>
+      </div>}
 
-      <ModeBoxRow reqMode={dvMode} actualMode={dvMode} />
+      <ModeBoxRow reqMode={dvMode} actualMode={dvMode} onChange={m.commandSource ? undefined : mode => {
+        const result = useBatch.getState().setDeviceMode(tag, mode)
+        if (!result.ok) window.alert(result.error)
+      }} />
       <ModelockOverrideRow />
       <DeviceStateRows
         dcState={m.dcState}

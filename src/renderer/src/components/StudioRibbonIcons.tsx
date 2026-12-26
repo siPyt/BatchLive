@@ -8,7 +8,7 @@ export type GlyphName =
   | 'configure' | 'namedSet' | 'tune' | 'predict' | 'neural'
   | 'checkOut' | 'checkIn' | 'undoCheckOut' | 'history'
   | 'save' | 'undo' | 'redo' | 'hierarchy' | 'parameters' | 'palette' | 'explain' | 'functionBlock' | 'logic'
-  | 'zoomIn' | 'zoomOut' | 'reset' | 'new' | 'generic'
+  | 'zoomIn' | 'zoomOut' | 'reset' | 'new' | 'generic' | 'check'
 
 const INK = '#4b5b73'
 const BLUE = '#2f6db5'
@@ -82,7 +82,8 @@ const GLYPHS: Record<GlyphName, ReactNode> = {
   zoomOut: <g><circle cx={13} cy={13} r={9} fill="#eef1f5" stroke="#63748b" strokeWidth={1.5} /><path d="M20,20 L29,29 M8,13 H18" stroke="#63748b" strokeWidth={1.8} fill="none" /></g>,
   reset: <g><path d="M5,11 A11,11 0 1 1 5,22 M5,3 V11 H13" fill="none" stroke="#63748b" strokeWidth={1.8} /></g>,
   new: <g>{sheet(6, 3, 18, 24)}<path d="M24,22 V30 M20,26 H28" stroke={GREEN} strokeWidth={2.4} /></g>,
-  generic: <g>{sheet(7, 5, 18, 22)}</g>
+  generic: <g>{sheet(7, 5, 18, 22)}</g>,
+  check: <g><path d="M5,17 L13,25 L27,7" fill="none" stroke="#48a842" strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round" /></g>
 }
 
 export function RibbonGlyph({ name, size }: { name: GlyphName; size: number }): JSX.Element {

@@ -2,18 +2,19 @@ import { create } from 'zustand'
 import { registerServerGate, useSecurity } from './security'
 
 // ---------------------------------------------------------------------------
-// DeltaV System Preferences and Database Administrator (DV-09 chapters 8 and
-// 12). Some system features are hidden until they are enabled in System
+// Some system features are hidden until they are enabled in System
 // Preferences; the change stays pending until the database server is shut
 // down and reconnected. Open database applications block both steps. This is
 // a simulated database server: it models state transitions and rights, not a
 // real DeltaV database.
 // ---------------------------------------------------------------------------
 
-export type SystemFeature = 'fieldbus' | 'signaturePolicies'
-export const SYSTEM_FEATURES: SystemFeature[] = ['fieldbus', 'signaturePolicies']
+export type SystemFeature = 'batch' | 'advancedUnitManagement' | 'fieldbus' | 'signaturePolicies'
+export const SYSTEM_FEATURES: SystemFeature[] = ['batch', 'advancedUnitManagement', 'fieldbus', 'signaturePolicies']
 
 export const FEATURE_LABEL: Record<SystemFeature, string> = {
+  batch: 'Batch (Batch Executive, Batch Operator Interface, Recipe Studio, Recipe Simulator)',
+  advancedUnitManagement: 'Advanced Unit Management (class-based units and phases with aliases)',
   fieldbus: 'FOUNDATION fieldbus (H1 cards, device library and device alarms)',
   signaturePolicies: 'Electronic Signature policies'
 }
@@ -39,12 +40,14 @@ export interface SystemState {
   acknowledgePending: () => string | null
   shutdownServer: () => string | null
   connectServer: () => string | null
+  /** New Course 7016 Project: a fresh DV_School database has Batch and Advanced Unit Management disabled (Chapter 3 enables them). */
+  resetPreferences: () => void
 }
 
 const STORAGE_KEY = 'batchlive.system.v1'
 
 function noFeatures(): Record<SystemFeature, boolean> {
-  return { fieldbus: false, signaturePolicies: false }
+  return { batch: true, advancedUnitManagement: true, fieldbus: false, signaturePolicies: false }
 }
 
 function load(): Pick<SystemState, 'features' | 'pending' | 'acknowledged'> {
@@ -55,7 +58,7 @@ function load(): Pick<SystemState, 'features' | 'pending' | 'acknowledged'> {
     if (!raw) return empty
     const parsed = JSON.parse(raw) as Partial<Pick<SystemState, 'features' | 'pending' | 'acknowledged'>>
     const features = noFeatures()
-    for (const f of SYSTEM_FEATURES) features[f] = parsed.features?.[f] === true
+    for (const f of SYSTEM_FEATURES) if (typeof parsed.features?.[f] === 'boolean') features[f] = parsed.features[f]
     const pending: Partial<Record<SystemFeature, boolean>> = {}
     for (const f of SYSTEM_FEATURES) if (typeof parsed.pending?.[f] === 'boolean') pending[f] = parsed.pending[f]
     return { features, pending, acknowledged: parsed.acknowledged === true && Object.keys(pending).length > 0 }
@@ -85,6 +88,11 @@ export const useSystem = create<SystemState>((set, get) => ({
   serverState: 'RUNNING',
   restarts: 0,
   clients: [],
+  resetPreferences: () => {
+    const next = { features: noFeatures(), pending: {}, acknowledged: false }
+    persist(next)
+    set({ ...next, serverState: 'RUNNING', restarts: 0, clients: [] })
+  },
 
   registerClient: (name) => set((s) => (s.clients.includes(name) ? s : { clients: [...s.clients, name] })),
   closeClient: (name) => set((s) => ({ clients: s.clients.filter((c) => c !== name) })),
@@ -99,8 +107,16 @@ export const useSystem = create<SystemState>((set, get) => ({
     const open = openClientsError(s.clients, 'change System Preferences')
     if (open) return open
     const pending = { ...s.pending }
-    if (s.features[feature] === enabled) delete pending[feature]
-    else pending[feature] = enabled
+    const apply = (f: SystemFeature, on: boolean): void => {
+      if (!!s.features[f] === on) delete pending[f]
+      else pending[f] = on
+    }
+    apply(feature, enabled)
+    // Advanced Unit Management cannot be cleared while Batch stays selected.
+    if (feature === 'batch' && enabled) apply('advancedUnitManagement', true)
+    if (feature === 'advancedUnitManagement' && !enabled && (pending.batch ?? s.features.batch)) {
+      return 'Advanced Unit Management is required while Enable Batch is selected'
+    }
     const next = { features: s.features, pending, acknowledged: false }
     persist(next)
     set({ pending, acknowledged: false })
@@ -142,7 +158,7 @@ export const useSystem = create<SystemState>((set, get) => ({
 
 /** True when the feature is active in the running system (a pending selection does not count). */
 export function featureEnabled(feature: SystemFeature): boolean {
-  return useSystem.getState().features[feature]
+  return !!useSystem.getState().features[feature]
 }
 
 export function featureDisabledError(feature: SystemFeature): string {

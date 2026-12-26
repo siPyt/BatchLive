@@ -1,3 +1,4 @@
+import { projectMenu } from '../engine/sandboxSession'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../engine/store'
 import { useUi } from '../ui/uiStore'
@@ -76,7 +77,6 @@ export function TopBar(): JSX.Element {
   const forward = useUi((s) => s.forward)
   const histIndex = useUi((s) => s.histIndex)
   const histLen = useUi((s) => s.history.length)
-  const resetToOverview = useUi((s) => s.resetToOverview)
   const navigationOpen = useUi(s => s.navigationOpen)
   const toggleNavigation = useUi(s => s.toggleNavigation)
   const resetProcessView = useUi(s => s.resetProcessView)
@@ -123,7 +123,6 @@ export function TopBar(): JSX.Element {
     const label = kind === 'blank' ? 'a new blank project' : 'the GMP Pharma Factory baseline'
     if (!window.confirm(`Discard the current project and load ${label}? This cannot be undone.`)) return
     newProject(kind)
-    resetToOverview()
   }
 
   return (
@@ -179,6 +178,8 @@ export function TopBar(): JSX.Element {
       <DropdownMenu
         label="File"
         items={[
+          { label: 'Save Project', onClick: () => void projectMenu('save') },
+          { label: 'Restore Saved Project...', onClick: () => void projectMenu('restore') },
           { label: '＋ New Blank Project', onClick: () => startNewProject('blank') },
           { label: '🏭 New GMP Pharma Factory', onClick: () => startNewProject('pharma') }
         ]}

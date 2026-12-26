@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { useUi, type DisplayId } from './uiStore'
+import { studioHooks, useUi, type DisplayId } from './uiStore'
 
 /**
  * DeltaV Explorer and Control Studio are separate applications in DeltaV: they open in their own windows that can be
@@ -73,3 +73,5 @@ useUi.subscribe((s, previous) => {
     }
   }
 })
+
+studioHooks.close = () => useWindows.getState().close('studio')

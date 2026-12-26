@@ -63,7 +63,10 @@ test('DV09-003 every launch target in the top bar and the display union is a rea
   const app = src('App.tsx')
   const windows = src('components', 'AppWindows.tsx')
   assert.match(app, /<AppWindows \/>/)
-  assert.match(windows, /id === 'explorer' \? <ExplorerDisplay \/> : <ControlStudioDisplay \/>/)
+  assert.match(windows, /id === 'explorer' \? <ExplorerDisplay \/> : <StudioEditor \/>/)
+  for (const editor of ['PhaseStudio', 'EmStudio', 'ClassStudio', 'ControlStudioDisplay']) {
+    assert.ok(windows.includes('<' + editor + ' '), editor + ' is available in the Studio window')
+  }
   for (const nav of navIds.filter(n => !n.operator && !['explorer', 'studio'].includes(n.id))) {
     assert.match(app, new RegExp(`display === '${nav.id}'`), `${nav.id} is rendered`)
   }

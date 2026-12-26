@@ -1,3 +1,16 @@
+import { BatchDialogHost } from './components/BatchDialogs'
+import { ExecutiveDialogHost } from './components/ExecutiveUi'
+import { VcDialogHost } from './components/VersionControlUi'
+import { HistorianDialogHost } from './components/HistorianUi'
+import { CampaignDialogHost } from './components/CampaignUi'
+import { HistorianAdminDisplay, BatchHistoryViewDisplay } from './displays/HistorianDisplays'
+import { CampaignManagerDisplay } from './displays/CampaignDisplay'
+import { NoticeHost } from './components/AppNotices'
+import { SaveReminderHost } from './components/StudioSaveReminder'
+import { BatchHelpDisplay, BatchWindows } from './components/BatchFaceplates'
+import { RecipeStudioDisplay } from './displays/RecipeStudioDisplay'
+import { BoiDisplay, BatchListViewDisplay, UnacknowledgedPrDisplay } from './displays/BoiDisplay'
+import { BatchManagerDisplay } from './displays/BatchManagerDisplay'
 import { useEffect, useRef } from 'react'
 import { useStore } from './engine/store'
 import { useUi } from './ui/uiStore'
@@ -97,6 +110,15 @@ export function App(): JSX.Element {
           {display === 'alarms' && <AlarmSummary />}
           {display === 'journal' && <EventJournalDisplay />}
           {display === 'trend' && <TrendDisplay />}
+          {display === 'batchhelp' && <BatchHelpDisplay />}
+          {display === 'recipestudio' && <RecipeStudioDisplay />}
+          {display === 'boi' && <BoiDisplay />}
+          {display === 'batchmgr' && <BatchManagerDisplay />}
+          {display === 'batchlist' && <BatchListViewDisplay />}
+          {display === 'unackprompts' && <UnacknowledgedPrDisplay />}
+          {display === 'histadmin' && <HistorianAdminDisplay />}
+          {display === 'histview' && <BatchHistoryViewDisplay />}
+          {display === 'campaigns' && <CampaignManagerDisplay />}
           {display === 'batch' && <BatchDisplay />}
           {display === 'sfc' && <SfcDisplay />}
           {display === 'builder' && <DisplayBuilder />}
@@ -111,6 +133,14 @@ export function App(): JSX.Element {
       <AlarmBanner />
       <StatusBar />
       <FaceplateHost />
+      <BatchWindows />
+      <BatchDialogHost />
+      <ExecutiveDialogHost />
+      <VcDialogHost />
+      <HistorianDialogHost />
+      <CampaignDialogHost />
+      <NoticeHost />
+      <SaveReminderHost />
       <AccessDeniedToast />
       <FlexLockOverlay />
       <SignatureDialog />

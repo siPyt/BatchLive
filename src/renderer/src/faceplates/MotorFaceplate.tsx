@@ -1,3 +1,4 @@
+import { useBatch } from '../engine/batchStore'
 import { useStore } from '../engine/store'
 import type { MotorModule } from '../engine/types'
 import { dcStateInfo, fmt } from '../utils/format'
@@ -17,6 +18,8 @@ export function MotorFaceplate({ tag }: { tag: string }): JSX.Element | null {
   const binding = useStore((s) => s.hardware.deviceBindings?.[tag])
   const managed = useStore(s => !!s.deviceLifecycle[tag])
   const namedSets = useStore(s => s.namedSets)
+  const remoteMode = useBatch(s => s.dc[tag]?.mode)
+  const casOwned = remoteMode === 'CAS'
   if (!m) return null
 
   const { label: stateLabel, color: stateColor } = dcStateInfo(m.dcState)
@@ -25,10 +28,8 @@ export function MotorFaceplate({ tag }: { tag: string }): JSX.Element | null {
   const activeLabel = deviceDescriptorLabel(m, namedSets, 'command', true).label
   const passiveLabel = deviceDescriptorLabel(m, namedSets, 'command', false).label
   const feedbackLabel = deviceDescriptorLabel(m, namedSets, 'feedback', m.running).label
-  const startDisabled = !!descriptorError || m.downloaded === false || m.interlock || m.locked || (m.permissiveRequired && !m.permissiveOk && !m.running)
-  // DeltaV DCC modules show MODE as CAS when an interlock/FB tag drives the
-  // command automatically (commandSource set), MAN for direct operator control.
-  const dvMode = m.commandSource ? 'CAS' : 'MAN'
+  const startDisabled = casOwned || !!descriptorError || m.downloaded === false || m.interlock || m.locked || (m.permissiveRequired && !m.permissiveOk && !m.running)
+  const dvMode = remoteMode ?? (m.commandSource ? 'CAS' : 'AUTO')
 
   return (
     <div className="fp-body">
@@ -40,12 +41,15 @@ export function MotorFaceplate({ tag }: { tag: string }): JSX.Element | null {
         <button className={'fp-btn run' + (m.commanded ? ' active' : '')} disabled={startDisabled} onClick={() => startMotor(tag)}>
           {activeLabel}
         </button>
-        <button className={'fp-btn stop' + (!m.commanded ? ' active' : '')} onClick={() => stopMotor(tag)}>
+        <button className={'fp-btn stop' + (!m.commanded ? ' active' : '')} disabled={casOwned} onClick={() => stopMotor(tag)}>
           {passiveLabel}
         </button>
       </div>
 
-      <ModeBoxRow reqMode={dvMode} actualMode={dvMode} />
+      <ModeBoxRow reqMode={dvMode} actualMode={dvMode} onChange={m.commandSource ? undefined : mode => {
+        const result = useBatch.getState().setDeviceMode(tag, mode)
+        if (!result.ok) window.alert(result.error)
+      }} />
       <ModelockOverrideRow />
       <DeviceStateRows
         dcState={m.dcState}

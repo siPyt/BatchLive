@@ -1,3 +1,7 @@
+import { ClassStudio } from '../displays/ClassStudio'
+import { EmStudio } from '../displays/EmStudio'
+import { PhaseStudio } from '../displays/PhaseStudio'
+import { confirmCloseStudio } from './StudioSaveReminder'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useUi } from '../ui/uiStore'
 import { useWindows, WINDOW_IDS, type WindowId, type WindowRect } from '../ui/windowStore'
@@ -21,6 +25,16 @@ function defaultRect(id: WindowId, size: Size): WindowRect {
 
 type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 const EDGES: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+
+function StudioEditor(): JSX.Element {
+  const cls = useUi(s => s.studioClass)
+  const phase = useUi(s => s.studioPhase)
+  const em = useUi(s => s.studioEm)
+  if (phase) return <PhaseStudio key={phase} />
+  if (em) return <EmStudio key={em.className + '/' + (em.instance ?? '')} />
+  if (cls) return <ClassStudio key={cls} />
+  return <ControlStudioDisplay />
+}
 
 function AppWindow({ id, size }: { id: WindowId; size: Size }): JSX.Element {
   const win = useWindows(s => s.wins[id])
@@ -70,11 +84,11 @@ function AppWindow({ id, size }: { id: WindowId; size: Size }): JSX.Element {
         <button type="button" aria-label={`${win.maximized ? 'Restore' : 'Maximize'} ${TITLE[id]}`} title={win.maximized ? 'Restore Down' : 'Maximize'}
           onClick={() => toggleMaximize(id)}>{win.maximized ? '\u2750' : '\u25A1'}</button>
         <button type="button" className="close" aria-label={`Close ${TITLE[id]}`} title="Close"
-          onClick={() => close(id)}>&#x2715;</button>
+          onClick={async () => { if (id !== 'studio' || await confirmCloseStudio()) close(id) }}>&#x2715;</button>
       </span>
     </header>
     <div className="app-window-body">
-      {id === 'explorer' ? <ExplorerDisplay /> : <ControlStudioDisplay />}
+      {id === 'explorer' ? <ExplorerDisplay /> : <StudioEditor />}
     </div>
     {!win.maximized && EDGES.map(edge => <span key={edge} className={`app-window-grip ${edge}`}
       onPointerDown={begin(edge)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />)}

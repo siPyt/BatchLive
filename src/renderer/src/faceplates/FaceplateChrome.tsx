@@ -123,12 +123,19 @@ export function DeviceStateRows({
  * actual-mode box seen on every real faceplate reference (PID MAN,
  * speed-motor AUTO, valve CAS). For devices without a separate request/
  * actual distinction, pass the same value for both. */
-export function ModeBoxRow({ reqMode, actualMode }: { reqMode: string; actualMode: string }): JSX.Element {
+export function ModeBoxRow({ reqMode, actualMode, onChange }: {
+  reqMode: string
+  actualMode: string
+  onChange?: (mode: 'AUTO' | 'MAN' | 'CAS') => void
+}): JSX.Element {
   return (
     <div className="fp-moderow2">
       <span className="fp-label">Req. Mode</span>
       <div className="fp-mode-boxes">
-        <span className="fp-mode-box sm">{reqMode}</span>
+        {onChange ? <select aria-label="Requested device mode" className="fp-mode-box sm" value={reqMode}
+          onChange={e => onChange(e.target.value as 'AUTO' | 'MAN' | 'CAS')}>
+          {['AUTO', 'MAN', 'CAS'].map(mode => <option key={mode}>{mode}</option>)}
+        </select> : <span className="fp-mode-box sm">{reqMode}</span>}
         <span className="fp-mode-box lg">{actualMode}</span>
       </div>
     </div>
