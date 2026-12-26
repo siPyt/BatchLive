@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useStore } from '../engine/store'
-import { PROCEDURE, type PhaseState, type BatchStatus, type BatchCommand } from '../engine/batch'
+import {
+  batchBusy, batchCommandError, PHASE_LOGIC, PROCEDURE,
+  type PhaseDef, type PhaseState, type BatchCommand
+} from '../engine/batch'
 import { newStep, describeAction, describeCondition, type SfcStep } from '../engine/sfc'
 import { ActionEditor, TransitionEditor, firstTag } from './SfcDisplay'
 import { clockString } from '../utils/format'
@@ -19,25 +22,6 @@ const PHASE_STATE_COLOR: Record<PhaseState, string> = {
   COMPLETE: '#37b24d'
 }
 
-const STATUS_COLOR: Record<BatchStatus, string> = {
-  READY: '#9aa0a7',
-  RUNNING: '#37b24d',
-  HELD: '#f2c313',
-  STOPPED: '#9fb0c0',
-  ABORTED: '#e8232c',
-  COMPLETE: '#1aa7ec'
-}
-
-// Which commands are enabled for a given batch status.
-const ENABLED: Record<BatchStatus, BatchCommand[]> = {
-  READY: ['START'],
-  RUNNING: ['HOLD', 'STOP', 'ABORT'],
-  HELD: ['RESTART', 'STOP', 'ABORT'],
-  STOPPED: ['RESET'],
-  ABORTED: ['RESET'],
-  COMPLETE: ['RESET']
-}
-
 const COMMANDS: BatchCommand[] = ['START', 'HOLD', 'RESTART', 'STOP', 'ABORT', 'RESET']
 
 export function BatchDisplay(): JSX.Element {
@@ -48,8 +32,10 @@ export function BatchDisplay(): JSX.Element {
   const activeRecipe = useStore((s) => s.activeRecipe)
   const procedure = batch.status !== 'READY' && batch.procedure ? batch.procedure : recipes[activeRecipe]?.procedure ?? PROCEDURE
   const shownPhases = batch.status !== 'READY' && batch.phaseDefs ? batch.phaseDefs : phases
-  const enabled = ENABLED[batch.status]
+  const recovery = batch.phase?.recovery
+  const busy = batchBusy(batch.status)
   const [editingPhase, setEditingPhase] = useState<string | null>(null)
+  const selected = editingPhase && (busy ? shownPhases : phases)[editingPhase]
 
   return (
     <div className="display batch">
@@ -58,7 +44,9 @@ export function BatchDisplay(): JSX.Element {
         <span className="batch-id">{batch.id}</span>
         <span className="batch-recipe">{batch.recipe}</span>
         <span className="batch-unit">Unit: {batch.unit}</span>
-        <span className="batch-status" style={{ background: STATUS_COLOR[batch.status] }}>
+        <span className="batch-status" style={{
+          background: batch.status === 'READY' ? '#9aa0a7' : PHASE_STATE_COLOR[batch.status]
+        }}>
           {batch.status}
         </span>
         <span style={{ flex: 1 }} />
@@ -66,7 +54,8 @@ export function BatchDisplay(): JSX.Element {
           <button
             key={c}
             className={'batch-cmd ' + c.toLowerCase()}
-            disabled={!enabled.includes(c)}
+            disabled={!!batchCommandError(batch, c)}
+            title={batchCommandError(batch, c) ?? c}
             onClick={() => batchCommand(c)}
           >
             {c}
@@ -117,12 +106,16 @@ export function BatchDisplay(): JSX.Element {
               <div className="batch-phase-desc">{batch.phase.description}</div>
               <div className="batch-phase-rows">
                 <div>
-                  <span className="k">Step</span>
+                  <span className="k">Run step</span>
                   <span className="v">{batch.phase.stepName}</span>
                 </div>
                 <div>
-                  <span className="k">Elapsed</span>
+                  <span className="k">Step time</span>
                   <span className="v">{batch.phase.elapsed.toFixed(1)} s</span>
+                </div>
+                <div>
+                  <span className="k">Time in state</span>
+                  <span className="v">{batch.phase.stateTime.toFixed(1)} s</span>
                 </div>
                 <div>
                   <span className="k">Operation</span>
@@ -131,6 +124,19 @@ export function BatchDisplay(): JSX.Element {
                   </span>
                 </div>
               </div>
+              {recovery && (
+                <div className="batch-sequence">
+                  {recovery.name} · {recovery.steps[recovery.active]?.name ?? 'Waiting for next scan'}
+                </div>
+              )}
+              {batch.phase.failure && (
+                <div className="batch-failure" role="alert">
+                  <span>{batch.phase.failure}. Correct the cause before restarting.</span>
+                  <button className="tbtn sm" onClick={() => batchCommand('CLEAR_FAILURES')}>
+                    Clear failures
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="exp-empty">No active phase. Press START to run the batch.</div>
@@ -156,11 +162,11 @@ export function BatchDisplay(): JSX.Element {
 
       <RecipeStudioPanel />
 
-      {editingPhase && (
+      {selected && (
         <PhaseEditor
-          name={editingPhase}
-          steps={phases[editingPhase].steps}
-          editable={batch.status === 'READY' || batch.status === 'COMPLETE'}
+          key={selected.name}
+          phase={selected}
+          editable={!busy}
           onClose={() => setEditingPhase(null)}
         />
       )}
@@ -169,27 +175,39 @@ export function BatchDisplay(): JSX.Element {
 }
 
 function PhaseEditor({
-  name,
-  steps,
+  phase,
   editable,
   onClose
 }: {
-  name: string
-  steps: SfcStep[]
+  phase: PhaseDef
   editable: boolean
   onClose: () => void
 }): JSX.Element {
   const modules = useStore((s) => s.modules)
   const setPhaseSteps = useStore((s) => s.setPhaseSteps)
-
-  const update = (next: SfcStep[]): void => setPhaseSteps(name, next)
+  const [sequence, setSequence] = useState<keyof typeof PHASE_LOGIC>('RUNNING')
+  const steps = sequence === 'RUNNING' ? phase.steps : phase.recovery?.[sequence] ?? []
+  const update = (next: SfcStep[]): void => setPhaseSteps(phase.name, next, sequence)
   const setStep = (i: number, patch: Partial<SfcStep>): void =>
     update(steps.map((s, idx) => (idx === i ? { ...s, ...patch } : s)))
 
   return (
     <div className="batch-phase-editor">
       <div className="sfc-toolbar">
-        <span className="sfc-title">Phase Logic — {name}</span>
+        <span className="sfc-title">Phase Logic — {phase.name}</span>
+        <select aria-label="Phase sequence" className="exp-alm-select" value={sequence}
+          onChange={e => setSequence(e.target.value as keyof typeof PHASE_LOGIC)}>
+          {Object.entries(PHASE_LOGIC).map(([state, label]) =>
+            <option key={state} value={state}>{label}</option>)}
+        </select>
+        <label>Restart{' '}
+          <select className="exp-alm-select" disabled={!editable}
+            value={phase.restartFromStart ? 'start' : 'continue'}
+            onChange={e => setPhaseSteps(phase.name, steps, sequence, e.target.value === 'start')}>
+            <option value="continue">Continue</option>
+            <option value="start">From start</option>
+          </select>
+        </label>
         {!editable && <span className="sfc-area">read-only while batch is active</span>}
         <span style={{ flex: 1 }} />
         <button className="tbtn sm" onClick={onClose}>
@@ -197,7 +215,10 @@ function PhaseEditor({
         </button>
       </div>
       <div className="sfc-canvas">
-        {steps.length === 0 && <div className="exp-empty">No steps.</div>}
+        {steps.length === 0 && <div className="exp-empty">
+          {sequence === 'RUNNING' ? 'Add a run step to start this phase.' :
+            'Empty sequence. The next scan completes it without writing outputs.'}
+        </div>}
         {steps.map((step, i) => (
           <div key={step.id} className="sfc-stepwrap">
             <div className={'sfc-step' + (i === 0 ? ' initial' : '')}>

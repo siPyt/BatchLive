@@ -132,6 +132,7 @@ function condition(value: unknown): value is SfcCondition {
   if (!record(value)) return false
   if (value.kind === 'always') return true
   if (value.kind === 'timer') return typeof value.seconds === 'number'
+  if (value.kind === 'aoParam') return typeof value.parameter === 'string' && Number.isFinite(value.value)
   if (value.kind === 'namedSet') return ['parameter', 'namedSet', 'entry'].every(key => typeof value[key] === 'string')
   if (value.kind === 'boolean') return typeof value.parameter === 'string' && typeof value.value === 'boolean'
   if (value.kind === 'expression') return typeof value.text === 'string' && value.text.length > 0 && value.text.length <= 500

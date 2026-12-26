@@ -280,6 +280,13 @@ function SfcExpressionBrowser({ modules, context, assignment, booleanAction, blo
   const module = modules[tag]
   const candidates: string[] = []
   if (module?.type === 'PID' || module?.type === 'AO') {
+    if (module.type === 'AO') {
+      for (const [parameter, input] of Object.entries(module.parameters)) {
+        candidates.push(assignment
+          ? assignmentExpression({ kind: 'aoParam', tag, parameter, value: input.value }, module)
+          : `'^/${tag}/${parameter}.CV' >= ${input.value}`)
+      }
+    }
     if (assignment) {
       for (const action of [{ kind: 'sp', tag, value: 0 }, { kind: 'out', tag, value: 0 },
         { kind: 'mode', tag, mode: 'AUTO' }] satisfies SfcAction[]) {
@@ -297,6 +304,7 @@ function SfcExpressionBrowser({ modules, context, assignment, booleanAction, blo
     candidates.push(assignment ? assignmentExpression(action, module) :
       conditionExpression(module.type === 'MOTOR' ? { kind: 'motorRunning', tag, running: true } : { kind: 'valveOpen', tag, open: true }, module))
     if (assignment) candidates.push(assignmentExpression({ kind: 'deviceReset', tag, reset: true }, module))
+    else candidates.push(`'^/${tag}/DC1/SP_D.CV' = 1`)
   } else if (module?.type === 'DO' && assignment) {
     candidates.push(assignmentExpression({ kind: 'do', tag, on: true }, module))
   } else if (module?.type === 'DI' && !assignment) {

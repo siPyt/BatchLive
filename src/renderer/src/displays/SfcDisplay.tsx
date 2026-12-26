@@ -571,7 +571,10 @@ export function ActionEditor({
   onChange: (a: SfcAction) => void
   onRemove: () => void
 }): JSX.Element {
+  const analogOutputs = Object.values(modules).filter(m =>
+    m.type === 'AO' && Object.keys(m.parameters).length > 0)
   const typeFor = (k: SfcAction['kind']): AnyModule['type'] =>
+    k === 'aoParam' ? 'AO' :
     k === 'motor' || k === 'deviceReset' ? 'MOTOR' : k === 'valve' ? 'VALVE' : k === 'do' ? 'DO' : 'PID'
   const tags = [...tagsOf(modules, typeFor(action.kind)),
     ...(['mode', 'sp', 'out'].includes(action.kind) ? tagsOf(modules, 'AO') :
@@ -581,7 +584,12 @@ export function ActionEditor({
     const tag = firstTag(modules, typeFor(k)) || (['mode', 'sp', 'out'].includes(k) ? firstTag(modules, 'AO') :
       k === 'deviceReset' ? firstTag(modules, 'VALVE') : '')
     const timing = { name: action.name, qualifier: action.qualifier, seconds: action.seconds, timingCondition: action.timingCondition }
-    if (k === 'mode') onChange({ ...timing, kind: 'mode', tag, mode: 'AUTO' })
+    if (k === 'aoParam') {
+      const ao = analogOutputs[0]
+      if (ao?.type !== 'AO') return
+      const [parameter, input] = Object.entries(ao.parameters)[0]
+      onChange({ ...timing, kind: k, tag: ao.tag, parameter, value: input.value })
+    } else if (k === 'mode') onChange({ ...timing, kind: 'mode', tag, mode: 'AUTO' })
     else if (k === 'sp') onChange({ ...timing, kind: 'sp', tag, value: 50 })
     else if (k === 'out') onChange({ ...timing, kind: 'out', tag, value: 0 })
     else if (k === 'motor') onChange({ ...timing, kind: 'motor', tag, run: true })
@@ -601,19 +609,29 @@ export function ActionEditor({
       <input className="fp-numinput" aria-label="Action name or reset target" placeholder="Action name (optional)"
         value={action.name ?? ''} onChange={e => onChange({ ...action, name: e.target.value })} />
       <select className="exp-alm-select" value={action.kind} onChange={(e) => changeKind(e.target.value as SfcAction['kind'])}>
-        {ACTION_KINDS.map((k) => (
+        {(analogOutputs.length || action.kind === 'aoParam' ? [...ACTION_KINDS, 'aoParam'] : ACTION_KINDS).map((k) => (
           <option key={k} value={k}>
             {k}
           </option>
         ))}
       </select>
-      <select className="exp-alm-select" value={action.tag} onChange={(e) => onChange({ ...action, tag: e.target.value })}>
+      {action.kind === 'aoParam' ? (
+        <select className="exp-alm-select" aria-label="AO input parameter"
+          value={`${action.tag}/${action.parameter}`}
+          onChange={e => {
+            const [tag, parameter] = e.target.value.split('/')
+            onChange({ ...action, tag, parameter })
+          }}>
+          {analogOutputs.flatMap(m => m.type === 'AO' ? Object.keys(m.parameters).map(key =>
+            <option key={`${m.tag}/${key}`}>{m.tag}/{key}</option>) : [])}
+        </select>
+      ) : <select className="exp-alm-select" value={action.tag} onChange={(e) => onChange({ ...action, tag: e.target.value })}>
         {tags.map((t) => (
           <option key={t} value={t}>
             {t}
           </option>
         ))}
-      </select>
+      </select>}
       {action.kind === 'mode' && (
         <select className="exp-alm-select" value={action.mode} onChange={(e) => onChange({ ...action, mode: e.target.value as 'MAN' | 'AUTO' | 'CAS' })}>
           <option>MAN</option>
@@ -621,7 +639,7 @@ export function ActionEditor({
           <option>CAS</option>
         </select>
       )}
-      {(action.kind === 'sp' || action.kind === 'out') && (
+      {(action.kind === 'sp' || action.kind === 'out' || action.kind === 'aoParam') && (
         <input className="fp-numinput sm" type="number" value={action.value} onChange={(e) => onChange({ ...action, value: Number(e.target.value) })} />
       )}
       {action.kind === 'motor' && (

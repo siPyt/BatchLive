@@ -3580,6 +3580,14 @@ button {
   border-left: 1px solid var(--dv-border);
   background: #eceaf6;
 }
+.studio-pal-search {
+  margin: 6px 6px 0;
+  min-width: 0;
+  padding: 4px;
+  color: var(--dv-text);
+  border: 1px solid var(--dv-border);
+  background: white;
+}
 .studio-palette-body {
   flex: 1;
   overflow: auto;
@@ -3597,6 +3605,11 @@ button {
   padding: 2px 4px;
 }
 .studio-pal-item {
+  width: 100%;
+  background: transparent;
+  text-align: left;
+  border: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -4181,7 +4194,27 @@ button {
 }
 .batch-phase-rows {
   display: flex;
-  gap: 28px;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.batch-sequence {
+  margin-top: 10px;
+  font-weight: 600;
+}
+.batch-failure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  background: #fff1e9;
+  border-left: 3px solid #af3323;
+  color: #832317;
+  margin-top: 10px;
+  padding: 6px 8px;
+}
+.batch-phase-editor .sfc-toolbar {
+  flex-wrap: wrap;
+  height: auto;
 }
 .batch-phase-rows > div {
   display: flex;

@@ -1228,95 +1228,91 @@ function ParamStepper({
 
 interface PaletteItem {
   label: string
+  name: string
   create: { type: 'PID' | 'AI' | 'AO' | 'DI' | 'DO' } | { type: 'FB'; fbType: FbBlockType }
 }
 
-/** The full DeltaV Function Block Reference (D800018X012) palette, grouped
- * by its own five standard categories — every item is a real, simulated,
- * creatable module (Energy Metering and Advanced Control blocks such as
- * MPC/Fuzzy Logic/steam-property blocks are out of scope: multi-array,
- * thermodynamic-table, or trained-model algorithms that don't fit this
- * engine's single in1/in2 block model). */
+/** Trainer palette names for the subset that creates executable sandbox modules. */
 const PALETTE: { group: string; items: PaletteItem[] }[] = [
   {
     group: 'I/O Blocks',
     items: [
-      { label: 'AI', create: { type: 'AI' } },
-      { label: 'AO', create: { type: 'AO' } },
-      { label: 'DI', create: { type: 'DI' } },
-      { label: 'DO', create: { type: 'DO' } },
-      { label: 'ALARM', create: { type: 'FB', fbType: 'ALARM' } },
-      { label: 'MAI', create: { type: 'FB', fbType: 'MAI' } },
-      { label: 'FFMDI', create: { type: 'FB', fbType: 'FFMDI' } },
-      { label: 'FFMDO', create: { type: 'FB', fbType: 'FFMDO' } },
-      { label: 'PIN', create: { type: 'FB', fbType: 'PIN' } }
+      { label: 'AI', name: 'Analog Input', create: { type: 'AI' } },
+      { label: 'AO', name: 'Analog Output', create: { type: 'AO' } },
+      { label: 'DI', name: 'Discrete Input', create: { type: 'DI' } },
+      { label: 'DO', name: 'Discrete Output', create: { type: 'DO' } },
+      { label: 'ALARM', name: 'Alarm Detection', create: { type: 'FB', fbType: 'ALARM' } },
+      { label: 'MAI', name: 'Multiple Analog Input', create: { type: 'FB', fbType: 'MAI' } },
+      { label: 'FFMDI', name: 'H1 Carrier Multiple Discrete Input', create: { type: 'FB', fbType: 'FFMDI' } },
+      { label: 'FFMDO', name: 'H1 Carrier Multiple Discrete Output', create: { type: 'FB', fbType: 'FFMDO' } },
+      { label: 'PIN', name: 'Pulse Input', create: { type: 'FB', fbType: 'PIN' } }
     ]
   },
   {
     group: 'Math Blocks',
     items: [
-      { label: 'ABS', create: { type: 'FB', fbType: 'ABS' } },
-      { label: 'ADD', create: { type: 'FB', fbType: 'ADD' } },
-      { label: 'ARITH', create: { type: 'FB', fbType: 'ARITH' } },
-      { label: 'CMP', create: { type: 'FB', fbType: 'CMP' } },
-      { label: 'DIV', create: { type: 'FB', fbType: 'DIV' } },
-      { label: 'INT', create: { type: 'FB', fbType: 'INT' } },
-      { label: 'MLTY', create: { type: 'FB', fbType: 'MLTY' } },
-      { label: 'SUB', create: { type: 'FB', fbType: 'SUB' } }
+      { label: 'ABS', name: 'Absolute Value', create: { type: 'FB', fbType: 'ABS' } },
+      { label: 'ADD', name: 'Add', create: { type: 'FB', fbType: 'ADD' } },
+      { label: 'ARITH', name: 'Arithmetic', create: { type: 'FB', fbType: 'ARITH' } },
+      { label: 'CMP', name: 'Comparator', create: { type: 'FB', fbType: 'CMP' } },
+      { label: 'DIV', name: 'Divide', create: { type: 'FB', fbType: 'DIV' } },
+      { label: 'INT', name: 'Integrator', create: { type: 'FB', fbType: 'INT' } },
+      { label: 'MLTY', name: 'Multiply', create: { type: 'FB', fbType: 'MLTY' } },
+      { label: 'SUB', name: 'Subtract', create: { type: 'FB', fbType: 'SUB' } }
     ]
   },
   {
     group: 'Timer/Counter Blocks',
     items: [
-      { label: 'CTR', create: { type: 'FB', fbType: 'CTR' } },
-      { label: 'DTE', create: { type: 'FB', fbType: 'DTE' } },
-      { label: 'OND', create: { type: 'FB', fbType: 'OND' } },
-      { label: 'OFFD', create: { type: 'FB', fbType: 'OFFD' } },
-      { label: 'RET', create: { type: 'FB', fbType: 'RET' } },
-      { label: 'TP', create: { type: 'FB', fbType: 'TP' } }
+      { label: 'CTR', name: 'Counter', create: { type: 'FB', fbType: 'CTR' } },
+      { label: 'DTE', name: 'Date Time Event', create: { type: 'FB', fbType: 'DTE' } },
+      { label: 'OND', name: 'On-delay Timer', create: { type: 'FB', fbType: 'OND' } },
+      { label: 'OFFD', name: 'Off-delay Timer', create: { type: 'FB', fbType: 'OFFD' } },
+      { label: 'RET', name: 'Retentive Timer', create: { type: 'FB', fbType: 'RET' } },
+      { label: 'TP', name: 'Timed Pulse', create: { type: 'FB', fbType: 'TP' } }
     ]
   },
   {
     group: 'Logical Blocks',
     items: [
-      { label: 'ACT', create: { type: 'FB', fbType: 'ACT' } },
-      { label: 'AND', create: { type: 'FB', fbType: 'AND' } },
-      { label: 'BDE', create: { type: 'FB', fbType: 'BDE' } },
-      { label: 'BFI', create: { type: 'FB', fbType: 'BFI' } },
-      { label: 'BFO', create: { type: 'FB', fbType: 'BFO' } },
-      { label: 'CND', create: { type: 'FB', fbType: 'CND' } },
-      { label: 'MLTX', create: { type: 'FB', fbType: 'MLTX' } },
-      { label: 'NDE', create: { type: 'FB', fbType: 'NDE' } },
-      { label: 'NOT', create: { type: 'FB', fbType: 'NOT' } },
-      { label: 'OR', create: { type: 'FB', fbType: 'OR' } },
-      { label: 'PDE', create: { type: 'FB', fbType: 'PDE' } },
-      { label: 'RS', create: { type: 'FB', fbType: 'RS' } },
-      { label: 'SR', create: { type: 'FB', fbType: 'SR' } }
+      { label: 'ACT', name: 'Action', create: { type: 'FB', fbType: 'ACT' } },
+      { label: 'AND', name: 'And', create: { type: 'FB', fbType: 'AND' } },
+      { label: 'BDE', name: 'Bi-directional Edge Trigger', create: { type: 'FB', fbType: 'BDE' } },
+      { label: 'BFI', name: 'Boolean Fan Input', create: { type: 'FB', fbType: 'BFI' } },
+      { label: 'BFO', name: 'Boolean Fan Output', create: { type: 'FB', fbType: 'BFO' } },
+      { label: 'CND', name: 'Condition', create: { type: 'FB', fbType: 'CND' } },
+      { label: 'MLTX', name: 'Multiplexer', create: { type: 'FB', fbType: 'MLTX' } },
+      { label: 'NDE', name: 'Negative Edge Trigger', create: { type: 'FB', fbType: 'NDE' } },
+      { label: 'NOT', name: 'Not', create: { type: 'FB', fbType: 'NOT' } },
+      { label: 'OR', name: 'Or', create: { type: 'FB', fbType: 'OR' } },
+      { label: 'PDE', name: 'Positive Edge Trigger', create: { type: 'FB', fbType: 'PDE' } },
+      { label: 'RS', name: 'Reset/Set Flip-flop', create: { type: 'FB', fbType: 'RS' } },
+      { label: 'SR', name: 'Set/Reset Flip-flop', create: { type: 'FB', fbType: 'SR' } }
     ]
   },
   {
     group: 'Analog Control Blocks',
     items: [
-      { label: 'PID', create: { type: 'PID' } },
-      { label: 'BG', create: { type: 'FB', fbType: 'BG' } },
-      { label: 'CALC', create: { type: 'FB', fbType: 'CALC' } },
-      { label: 'CTLSL', create: { type: 'FB', fbType: 'CTLSL' } },
-      { label: 'DT', create: { type: 'FB', fbType: 'DT' } },
-      { label: 'FLTR', create: { type: 'FB', fbType: 'FLTR' } },
-      { label: 'INSEL', create: { type: 'FB', fbType: 'INSEL' } },
-      { label: 'ISELX', create: { type: 'FB', fbType: 'ISELX' } },
-      { label: 'LE', create: { type: 'FB', fbType: 'LE' } },
-      { label: 'LL', create: { type: 'FB', fbType: 'LL' } },
-      { label: 'LIM', create: { type: 'FB', fbType: 'LIM' } },
-      { label: 'MANLD', create: { type: 'FB', fbType: 'MANLD' } },
-      { label: 'RAMP', create: { type: 'FB', fbType: 'RAMP' } },
-      { label: 'RTLM', create: { type: 'FB', fbType: 'RTLM' } },
-      { label: 'RTO', create: { type: 'FB', fbType: 'RTO' } },
-      { label: 'SCLR', create: { type: 'FB', fbType: 'SCLR' } },
-      { label: 'SGCR', create: { type: 'FB', fbType: 'SGCR' } },
-      { label: 'SGGN', create: { type: 'FB', fbType: 'SGGN' } },
-      { label: 'SGSL', create: { type: 'FB', fbType: 'SGSL' } },
-      { label: 'SPLTR', create: { type: 'FB', fbType: 'SPLTR' } }
+      { label: 'PID', name: 'PID', create: { type: 'PID' } },
+      { label: 'BG', name: 'Bias/Gain', create: { type: 'FB', fbType: 'BG' } },
+      { label: 'CALC', name: 'Calculation/Logic', create: { type: 'FB', fbType: 'CALC' } },
+      { label: 'CTLSL', name: 'Control Selector', create: { type: 'FB', fbType: 'CTLSL' } },
+      { label: 'DT', name: 'Deadtime', create: { type: 'FB', fbType: 'DT' } },
+      { label: 'FLTR', name: 'Filter', create: { type: 'FB', fbType: 'FLTR' } },
+      { label: 'INSEL', name: 'Input Selector', create: { type: 'FB', fbType: 'INSEL' } },
+      { label: 'ISELX', name: 'Fieldbus Input Selector Extended', create: { type: 'FB', fbType: 'ISELX' } },
+      { label: 'LE', name: 'Lab Entry', create: { type: 'FB', fbType: 'LE' } },
+      { label: 'LL', name: 'Lead/Lag', create: { type: 'FB', fbType: 'LL' } },
+      { label: 'LIM', name: 'Limit', create: { type: 'FB', fbType: 'LIM' } },
+      { label: 'MANLD', name: 'Manual Loader', create: { type: 'FB', fbType: 'MANLD' } },
+      { label: 'RAMP', name: 'Ramp', create: { type: 'FB', fbType: 'RAMP' } },
+      { label: 'RTLM', name: 'Rate Limit', create: { type: 'FB', fbType: 'RTLM' } },
+      { label: 'RTO', name: 'Ratio', create: { type: 'FB', fbType: 'RTO' } },
+      { label: 'SCLR', name: 'Scaler', create: { type: 'FB', fbType: 'SCLR' } },
+      { label: 'SGCR', name: 'Signal Characterizer', create: { type: 'FB', fbType: 'SGCR' } },
+      { label: 'SGGN', name: 'Signal Generator', create: { type: 'FB', fbType: 'SGGN' } },
+      { label: 'SGSL', name: 'Signal Selector', create: { type: 'FB', fbType: 'SGSL' } },
+      { label: 'SPLTR', name: 'Splitter', create: { type: 'FB', fbType: 'SPLTR' } }
     ]
   }
 ]
@@ -1327,6 +1323,13 @@ function PaletteView({ area, width }: { area: string; width: number }): JSX.Elem
   const sfcs = useStore(s => s.sfcs)
   const openStudio = useUi((s) => s.openStudio)
   const [pending, setPending] = useState<PaletteItem | null>(null)
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
+  const groups = PALETTE.map(({ group, items }) => ({
+    group,
+    items: items.filter(({ label, name }) =>
+      `${label} ${name} ${group}`.toLowerCase().includes(query))
+  })).filter(group => group.items.length)
   const [tag, setTag] = useState('')
   const normTag = tag.trim().toUpperCase()
   const nameError = moduleNameError(normTag)
@@ -1347,23 +1350,26 @@ function PaletteView({ area, width }: { area: string; width: number }): JSX.Elem
 
   return (
     <div className="studio-pane studio-palette" style={{ width, minWidth: width, flex: `0 0 ${width}px` }}>
+      <input className="studio-pal-search" type="search" placeholder="Find a block"
+        aria-label="Find a function block" value={search} onChange={e => setSearch(e.target.value)} />
       <div className="studio-palette-body">
-        {PALETTE.map((g) => (
+        {!groups.length && <div className="exp-empty sm">No matching blocks</div>}
+        {groups.map((g) => (
           <div key={g.group} className="studio-pal-group">
             <div className="studio-pal-head">{g.group}</div>
             {g.items.map((it) => (
-              <div
+              <button
                 key={it.label}
                 className="studio-pal-item"
-                title={`Create a new ${it.label} block`}
+                title={`Create ${it.label} — ${it.name}`}
                 onClick={() => {
                   setPending(it)
                   setTag('')
                 }}
               >
                 <FunctionBlockIcon type={it.label} />
-                <span>{it.label} block</span>
-              </div>
+                <span><b>{it.label}</b>{it.name !== it.label && ` · ${it.name}`}</span>
+              </button>
             ))}
           </div>
         ))}

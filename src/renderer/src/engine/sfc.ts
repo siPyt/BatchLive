@@ -1,6 +1,7 @@
 import type { PlantState, AnyModule, PidModule, ControlMode, PidTargetMode } from './types'
 import { isPidTargetMode, PID_ACTUAL_MODES, pidExecutionBad, pidTargetAllowed } from './pidModes'
 import { readAnalogSignal } from './analogStrategy'
+import { executeStandaloneAo } from './standaloneAo'
 import { booleanParameterReferenceError, cloneSfcParameters, namedParameterReferenceError, placeholderStepViews, type SfcExpressionContext, type SfcParameters, type SfcStepView } from './sfcParameters'
 import type { NamedSetDefinition } from './namedSets'
 import { executeSfcBlock, syncSfcBlockActivation, type SfcBlockConfiguration, type SfcBlockState } from './sfcBlocks'
@@ -42,6 +43,7 @@ export type SfcAction = ActionBase &
     | { kind: 'mode'; tag: string; mode: PidTargetMode }
     | { kind: 'sp'; tag: string; value: number; /** Numeric expression evaluated on every execution; `value` is its unused placeholder. */ expression?: string }
     | { kind: 'out'; tag: string; value: number; expression?: string }
+    | { kind: 'aoParam'; tag: string; parameter: string; value: number }
     | { kind: 'motor'; tag: string; run: boolean }
     | { kind: 'deviceReset'; tag: string; reset: boolean }
     | { kind: 'valve'; tag: string; open: boolean }
@@ -132,7 +134,7 @@ export function actionIdentity(action: SfcAction): string {
 }
 
 function actionOutput(action: SfcAction): string {
-  return `${action.tag}/${action.kind === 'namedSet' || action.kind === 'boolean' ? action.parameter : action.kind === 'block' ? action.block : action.kind}`
+  return `${action.tag}/${action.kind === 'namedSet' || action.kind === 'boolean' || action.kind === 'aoParam' ? action.parameter : action.kind === 'block' ? action.block : action.kind}`
 }
 
 export function syncSfcBooleanActions(sfc: SfcDef): void {
@@ -373,12 +375,14 @@ export function describeAction(a: SfcAction, module?: AnyModule): string {
       return `${q}^/${a.tag}/${block}/SP.CV := ${a.expression ?? a.value}`
     case 'out':
       return `${q}^/${a.tag}/${block}/OUT.CV := ${a.expression ?? a.value}`
+    case 'aoParam':
+      return `${q}^/${a.tag}/${a.parameter}.CV := ${a.value}`
     case 'motor':
-      return `${q}^/${a.tag}/DC1/OUT_D.CV := ${a.run ? 1 : 0} (${a.run ? 'START' : 'STOP'})`
+      return `${q}^/${a.tag}/DC1/SP_D.CV := ${a.run ? 1 : 0} (${a.run ? 'START' : 'STOP'})`
     case 'deviceReset':
       return `${q}^/${a.tag}/DC1/RESET_D.CV := ${Number(a.reset)}`
     case 'valve':
-      return `${q}^/${a.tag}/DC1/OUT_D.CV := ${a.open ? 1 : 0} (${a.open ? 'OPEN' : 'CLOSE'})`
+      return `${q}^/${a.tag}/DC1/SP_D.CV := ${a.open ? 1 : 0} (${a.open ? 'OPEN' : 'CLOSE'})`
     case 'do':
       return `${q}^/${a.tag}/DO1/SP_D.CV := ${a.on ? 1 : 0} (${a.on ? 'ON' : 'OFF'})`
     case 'namedSet':
@@ -462,6 +466,10 @@ export function applyAction(m: AnyModule, a: SfcAction): void {
       m.mode = a.mode
     } else if (a.kind === 'sp' && Number.isFinite(a.value)) m.sp = clamp(a.value, m.spLow, m.spHigh)
     else if (a.kind === 'out' && m.mode === 'MAN' && Number.isFinite(a.value)) m.manualOutput = clamp(a.value, 0, 100)
+    else if (a.kind === 'aoParam' && Object.hasOwn(m.parameters, a.parameter) && Number.isFinite(a.value)) {
+      m.parameters = { ...m.parameters, [a.parameter]: { ...m.parameters[a.parameter], value: a.value } }
+      if (!m.bad) executeStandaloneAo(m, false)
+    }
     return
   }
   if ((a.kind === 'mode' || a.kind === 'sp' || a.kind === 'out') && m.type === 'PID') {
@@ -811,6 +819,10 @@ export function sfcStepsError(steps: SfcStep[], modules: Record<string, AnyModul
         if (action.kind === 'deviceReset') {
           if (module.type !== 'MOTOR' && module.type !== 'VALVE' || typeof action.reset !== 'boolean') {
             return 'Device reset requires a motor/valve and Boolean reset request'
+          }
+        } else if (action.kind === 'aoParam') {
+          if (module.type !== 'AO' || !Object.hasOwn(module.parameters ?? {}, action.parameter) || !Number.isFinite(action.value)) {
+            return `AO parameter action requires an existing Floating Point parameter on ${action.tag}`
           }
         } else {
           const required = action.kind === 'motor' ? 'MOTOR' : action.kind === 'valve' ? 'VALVE' : action.kind === 'do' ? 'DO' : null

@@ -294,12 +294,12 @@ export function reconcileAlarm(
       }
       list[idx].active = true
       list[idx].value = value
+      list[idx].priority = lim.priority
+      list[idx].rank = lim.rank
       if (customType) {
         list[idx].customType = customType
         list[idx].moduleDesc = desc
         list[idx].label = lim.label
-        list[idx].priority = lim.priority
-        list[idx].rank = lim.rank
       }
     }
   } else if (idx !== -1) {

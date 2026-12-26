@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../engine/store'
-import type { PidModule, PidTargetMode, AlarmPriority, AlarmType, AlarmLimit, AnalogOutputStage } from '../engine/types'
-import { pidExecutionBad } from '../engine/pidModes'
+import type { PidModule, AlarmPriority, AlarmType, AlarmLimit, AnalogOutputStage } from '../engine/types'
+import { pidExecutionBad, pidFaceplateModes, pidNormalMode } from '../engine/pidModes'
 import { fmt, fmtQ, modeColor, priorityRank } from '../utils/format'
 import { appliedPidOutput, pidIo } from '../engine/analogStrategy'
 import { alarmFieldPath } from '../engine/alarmFields'
 import { hostSignalStatus, remoteHostOf } from '../engine/remoteHost'
 import { ModeBoxRow, ModelockOverrideRow, OwnedByRow } from './FaceplateChrome'
 
-const MODES: PidTargetMode[] = ['MAN', 'AUTO', 'CAS', 'OOS']
-const REMOTE_MODES: PidTargetMode[] = ['MAN', 'AUTO', 'CAS', 'RCAS', 'ROUT', 'OOS']
 type Tab = 'operate' | 'tune' | 'alarm' | 'trend'
 
 export function PidFaceplate({ tag }: { tag: string }): JSX.Element | null {
@@ -27,7 +25,7 @@ export function PidFaceplate({ tag }: { tag: string }): JSX.Element | null {
   const spPct = ((m.sp - m.pvMin) / span) * 100
   const shed = m.actualMode !== m.mode && m.actualMode !== 'LO'
   const bad = m.pvBad || pidExecutionBad(m)
-  const spEditable = m.actualMode === 'AUTO'
+  const spEditable = online && m.actualMode === 'AUTO'
   const outEditable = online && (m.mode === 'MAN' || m.mode === 'ROUT') &&
     m.actualMode !== 'LO' && m.actualMode !== 'OOS'
   const io = pidIo(m)
@@ -113,19 +111,22 @@ export function PidFaceplate({ tag }: { tag: string }): JSX.Element | null {
           <div className="fp-moderow">
             <span className="fp-label">Mode</span>
             <span className="fp-modeind">
-              Tgt <b style={{ color: modeColor(m.mode) }}>{m.mode}</b> · Act{' '}
+              Normal <b>{pidNormalMode(m)}</b> · Tgt <b style={{ color: modeColor(m.mode) }}>{m.mode}</b> · Act{' '}
               <b style={{ color: modeColor(m.actualMode) }}>{m.actualMode}</b>
             </span>
           </div>
           {(m.trackError || m.ffError) && <div role="alert" style={{ color: 'var(--dv-bad)' }}>{m.trackError || m.ffError}</div>}
 
           <div className="fp-modes">
-            {(m.remote ? REMOTE_MODES : MODES).map((mode) => (
+            {pidFaceplateModes(m).map((mode) => (
               <button
                 key={mode}
                 data-mode={mode}
                 className={'fp-mode-btn' + (m.mode === mode ? ' active' : '')}
-                disabled={mode === 'CAS' && !m.casSource}
+                aria-pressed={m.mode === mode}
+                disabled={!online || (mode === 'CAS' && !m.casSource)}
+                title={!online ? 'Go online to change mode' : mode === 'CAS' && !m.casSource
+                  ? 'Cascade source required' : mode === pidNormalMode(m) ? 'Normal mode' : mode}
                 onClick={() => setMode(tag, mode)}
               >
                 {mode}

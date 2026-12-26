@@ -31,6 +31,15 @@ export function pidModeFieldsError(m: PidModule): string | null {
 export function pidTargetAllowed(m: PidModule, mode: unknown): mode is PidTargetMode {
   return isPidTargetMode(mode) && pidModeFieldsError(m) === null && pidPermittedModes(m).includes(mode)
 }
+
+/** Remote modes appear for configured loops or an explicit MODE.PERMITTED entry. */
+export function pidFaceplateModes(m: PidModule): PidTargetMode[] {
+  return pidPermittedModes(m).filter(mode => {
+    if (mode === 'RCAS' || mode === 'ROUT') return !!m.remote || !!m.permittedModes || mode === m.mode
+    if (mode === 'IMAN') return !!m.permittedModes || mode === m.mode
+    return true
+  })
+}
 export function parsePidTargetMode(value: string): PidTargetMode | undefined {
   return PID_TARGET_MODES.find(mode => mode === value.toUpperCase() ||
     /^[+]?\d+(?:\.0*)?$/.test(value) && targetCodes[mode] === Number(value))

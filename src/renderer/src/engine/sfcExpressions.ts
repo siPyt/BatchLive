@@ -30,6 +30,19 @@ function namedExpression(text: string, operator: ':=' | '=', context?: SfcExpres
   return error ? { error } : { value: { parameter, namedSet: match[2], entry: match[3] } }
 }
 
+/** A discrete literal: 0/1, or a Named Set state ('mtr2-sp:START') whose configured value is 0 or 1. */
+function discreteValue(value: string, context?: SfcExpressionContext): { value: '0' | '1'; error?: never } | { error: string; value?: never } {
+  if (value === '0' || value === '1') return { value }
+  const named = value.match(/^([^':\s]+):(.+)$/)
+  if (!named) return { error: 'Discrete assignment requires 0 or 1' }
+  const set = context && Object.hasOwn(context.sets, named[1]) ? context.sets[named[1]] : undefined
+  if (!set) return { error: `Named Set ${named[1]} is unavailable; configure/transfer setup data` }
+  const entry = set.entries.find(item => item.name === named[2])
+  if (!entry) return { error: `Case-sensitive state ${named[1]}:${named[2]} does not exist` }
+  return entry.value === 0 || entry.value === 1 ? { value: String(entry.value) as '0' | '1' } :
+    { error: `${value} has value ${entry.value}; a discrete device command needs a state with value 0 or 1` }
+}
+
 export function parseSfcAssignment(text: string, modules: Record<string, AnyModule>, context?: SfcExpressionContext): ExpressionResult<SfcAction> {
   const named = namedExpression(text, ':=', context)
   if (named) {
@@ -64,13 +77,23 @@ export function parseSfcAssignment(text: string, modules: Record<string, AnyModu
     }
     return { value: { kind, tag, value: numeric } }
   }
-  if (value !== '0' && value !== '1') return { error: 'Discrete assignment requires 0 or 1' }
-  const on = value === '1'
+  if (module.type === 'AO') {
+    const aoParam = parameter.replace(/\.CV$/i, '')
+    if (!parameter.includes('/') && Object.hasOwn(module.parameters ?? {}, aoParam)) {
+      const numeric = numericLiteral(value)
+      if (!Number.isFinite(numeric)) return { error: 'Assignment requires a finite numeric literal' }
+      return { value: { kind: 'aoParam', tag, parameter: aoParam, value: numeric } }
+    }
+  }
+  const discrete = discreteValue(value, context)
+  if (discrete.error !== undefined) return { error: discrete.error }
+  const on = discrete.value === '1'
   if ((module.type === 'MOTOR' || module.type === 'VALVE') && parameter === 'DC1/RESET_D.CV') {
     return { value: { kind: 'deviceReset', tag, reset: on } }
   }
-  if (module.type === 'MOTOR' && parameter === 'DC1/OUT_D.CV') return { value: { kind: 'motor', tag, run: on } }
-  if (module.type === 'VALVE' && parameter === 'DC1/OUT_D.CV') return { value: { kind: 'valve', tag, open: on } }
+  // The device command is DC1/SP_D (a Named Set state such as 'mtr2-sp:START' or 0/1); OUT_D stays accepted.
+  if (module.type === 'MOTOR' && (parameter === 'DC1/OUT_D.CV' || parameter === 'DC1/SP_D.CV')) return { value: { kind: 'motor', tag, run: on } }
+  if (module.type === 'VALVE' && (parameter === 'DC1/OUT_D.CV' || parameter === 'DC1/SP_D.CV')) return { value: { kind: 'valve', tag, open: on } }
   if (module.type === 'DO' && parameter === 'DO1/SP_D.CV') return { value: { kind: 'do', tag, on } }
   return { error: `Unsupported assignment path ${tag}/${parameter}; use a supported module path or configured Named Set expression` }
 }
@@ -121,14 +144,20 @@ function parseSimpleCondition(text: string, modules: Record<string, AnyModule>, 
   if (match[2] === '=' && module.type === 'DI' && parameter === 'DI1/PV_D.CV' && ['0', '1'].includes(value)) {
     return { value: { kind: 'discrete', tag, state: value === '1' } }
   }
-  if (match[2] === '=' && ['0', '1'].includes(value) && parameter === 'DC1/PV_D.CV') {
-    if (module.type === 'MOTOR') return { value: { kind: 'motorRunning', tag, running: value === '1' } }
-    if (module.type === 'VALVE') return { value: { kind: 'valveOpen', tag, open: value === '1' } }
+  if (match[2] === '=' && parameter === 'DC1/PV_D.CV' && (module.type === 'MOTOR' || module.type === 'VALVE')) {
+    // 'mtr2-pv:RUNNING' compares the device state with a Named Set state whose value is 0/1.
+    const state = /^[01]$/.test(value) || !/^[^':\s]+:.+$/.test(value) ? undefined : discreteValue(value, context)
+    if (state?.error !== undefined) return { error: state.error }
+    const bit = state ? state.value : value
+    if (bit === '0' || bit === '1') {
+      if (module.type === 'MOTOR') return { value: { kind: 'motorRunning', tag, running: bit === '1' } }
+      return { value: { kind: 'valveOpen', tag, open: bit === '1' } }
+    }
   }
   const numeric = numericLiteral(value)
   if (!Number.isFinite(numeric) || !['>', '<', '>=', '<='].includes(match[2])) return { error: 'Unsupported comparison or nonfinite value' }
   const op = match[2] as CompareOp
-  if ((module.type === 'PID' || module.type === 'AI') && parameter === 'AI1/PV.CV' ||
+  if (((module.type === 'PID' || module.type === 'AI') && (parameter === 'AI1/PV.CV' || (module.type === 'PID' && parameter === 'PID1/PV.CV'))) ||
     module.type === 'AO' && parameter === 'AO1/PV.CV') return { value: { kind: 'pv', tag, op, value: numeric } }
   if (module.type === 'PID' && parameter === 'PID1/OUT.CV' ||
     module.type === 'AO' && parameter === 'AO1/OUT.CV') return { value: { kind: 'out', tag, op, value: numeric } }
@@ -156,12 +185,13 @@ export function assignmentExpression(action: SfcAction, module?: AnyModule): str
   if (action.kind === 'block') return `'${action.block}'`
   if (action.kind === 'boolean') return `'${action.parameter}.CV'`
   if (action.kind === 'namedSet') return `'${action.parameter}' := '${action.namedSet}:${action.entry}'`
+  if (action.kind === 'aoParam') return `'^/${action.tag}/${action.parameter}.CV' := ${action.value}`
   const block = module?.type === 'AO' ? 'AO1' : 'PID1'
   if (action.kind === 'mode') return `'^/${action.tag}/${block}/MODE.TARGET' := ${action.mode}`
   if (action.kind === 'sp' || action.kind === 'out') return `'^/${action.tag}/${block}/${action.kind.toUpperCase()}.CV' := ${action.expression ?? action.value}`
   if (action.kind === 'do') return `'^/${action.tag}/DO1/SP_D.CV' := ${Number(action.on)}`
   if (action.kind === 'deviceReset') return `'^/${action.tag}/DC1/RESET_D.CV' := ${Number(action.reset)}`
-  return `'^/${action.tag}/DC1/OUT_D.CV' := ${Number(action.kind === 'motor' ? action.run : action.open)}`
+  return `'^/${action.tag}/DC1/SP_D.CV' := ${Number(action.kind === 'motor' ? action.run : action.open)}`
 }
 
 export function conditionExpression(condition: SfcCondition, module?: AnyModule): string {

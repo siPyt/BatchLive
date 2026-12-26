@@ -1,5 +1,5 @@
 import type { PlantState, AnyModule } from './types'
-import { advanceSfcs, type SfcDef, type SfcActionState, type SfcStep } from './sfc'
+import { advanceSfcs, sfcStepsError, type SfcAction, type SfcDef, type SfcStep } from './sfc'
 
 // ---------------------------------------------------------------------------
 // DeltaV Batch (ISA-88) layer.
@@ -22,9 +22,30 @@ export type PhaseState =
   | 'ABORTED'
   | 'COMPLETE'
 
-export type BatchStatus = 'READY' | 'RUNNING' | 'HELD' | 'STOPPED' | 'ABORTED' | 'COMPLETE'
+export type BatchStatus = 'READY' | Exclude<PhaseState, 'IDLE'>
 
-export type BatchCommand = 'START' | 'HOLD' | 'RESTART' | 'STOP' | 'ABORT' | 'RESET'
+export type BatchCommand = 'START' | 'HOLD' | 'RESTART' | 'STOP' | 'ABORT' | 'RESET' | 'CLEAR_FAILURES'
+
+// BatchLiveTrainer batchConfig.ts uses IDLE where the site's operator screen uses READY.
+const COMMANDS_FOR: Record<BatchStatus, BatchCommand[]> = {
+  READY: ['START'], RUNNING: ['HOLD', 'STOP', 'ABORT'], HOLDING: ['STOP', 'ABORT'],
+  HELD: ['RESTART', 'STOP', 'ABORT'], RESTARTING: ['HOLD', 'STOP', 'ABORT'],
+  STOPPING: ['ABORT'], ABORTING: [], COMPLETE: ['RESET'], STOPPED: ['RESET'], ABORTED: ['RESET']
+}
+
+const DONE_STATE = {
+  HOLDING: 'HELD', RESTARTING: 'RUNNING', STOPPING: 'STOPPED', ABORTING: 'ABORTED'
+} as const
+
+export type RecoveryState = keyof typeof DONE_STATE
+export const PHASE_LOGIC = {
+  RUNNING: 'RUN_LOGIC', HOLDING: 'HOLD_LOGIC', RESTARTING: 'RESTART_LOGIC',
+  STOPPING: 'STOP_LOGIC', ABORTING: 'ABORT_LOGIC'
+} as const
+
+export function batchBusy(status: BatchStatus): boolean {
+  return status !== 'READY' && !COMMANDS_FOR[status].includes('RESET')
+}
 
 export interface PhaseDef {
   name: string
@@ -32,6 +53,8 @@ export interface PhaseDef {
   unit: string
   /** Phase logic, editable in the Batch Operator "Phase Logic" panel. */
   steps: SfcStep[]
+  recovery?: Partial<Record<RecoveryState, SfcStep[]>>
+  restartFromStart?: boolean
 }
 
 export interface BatchEvent {
@@ -39,14 +62,17 @@ export interface BatchEvent {
   text: string
 }
 
-export interface BatchPhaseRuntime {
+export interface BatchPhaseRuntime extends Pick<SfcDef, 'actionStates' | 'activeSteps' | 'joinArrivals'> {
   name: string
   description: string
-  state: PhaseState
+  state: Exclude<PhaseState, 'IDLE'>
+  stateTime: number
+  failure?: string
+  /** Separate SFC so Hold and Restart never overwrite the saved RUN_LOGIC position. */
+  recovery?: SfcDef
   step: number
   stepName: string
   elapsed: number
-  actionStates?: Record<string, SfcActionState>
 }
 
 export interface BatchRuntime {
@@ -71,12 +97,26 @@ export const PROCEDURE: string[] = ['CHARGE', 'HEAT', 'REACT', 'DISCHARGE']
 export const RECIPE_NAME = 'REACT_A'
 export const BATCH_UNIT = 'REACTOR'
 
+/** Editable exit actions for the sample reactor only. An empty sequence writes nothing. */
+function reactorRecovery(name: string, actions: SfcAction[]): PhaseDef['recovery'] {
+  const sequence = (id: string): SfcStep[] => [{
+    id, name, actions: actions.map(a => ({ ...a })), transition: { kind: 'always' }
+  }]
+  return { HOLDING: sequence('hold'), STOPPING: sequence('stop'), ABORTING: sequence('abort') }
+}
+
 /** Fresh copy of the default phase logic — call once per plant/store instance. */
 export function makeDefaultPhases(): Record<string, PhaseDef> {
+  const heatOff: SfcAction[] = [
+    { kind: 'mode', tag: 'TIC-201', mode: 'MAN' }, { kind: 'out', tag: 'TIC-201', value: 0 }
+  ]
   return {
     CHARGE: {
       name: 'CHARGE',
       description: 'Charge reactor from feed system',
+      recovery: reactorRecovery('STOP_FEED', [
+        { kind: 'motor', tag: 'P-101', run: false }, { kind: 'valve', tag: 'XV-101', open: false }
+      ]),
       unit: BATCH_UNIT,
       steps: [
         {
@@ -95,6 +135,7 @@ export function makeDefaultPhases(): Record<string, PhaseDef> {
     HEAT: {
       name: 'HEAT',
       description: 'Heat reactor to reaction temperature',
+      recovery: reactorRecovery('HEAT_OFF', heatOff),
       unit: BATCH_UNIT,
       steps: [
         {
@@ -114,6 +155,7 @@ export function makeDefaultPhases(): Record<string, PhaseDef> {
     REACT: {
       name: 'REACT',
       description: 'Hold at reaction temperature (soak)',
+      recovery: reactorRecovery('HEAT_OFF', heatOff),
       unit: BATCH_UNIT,
       steps: [
         {
@@ -131,6 +173,7 @@ export function makeDefaultPhases(): Record<string, PhaseDef> {
     DISCHARGE: {
       name: 'DISCHARGE',
       description: 'Discharge reactor to product header',
+      recovery: reactorRecovery('STOP_DISCHARGE', [{ kind: 'motor', tag: 'P-201', run: false }]),
       unit: BATCH_UNIT,
       steps: [
         {
@@ -170,6 +213,7 @@ function newPhaseRuntime(phases: Record<string, PhaseDef>, name: string): BatchP
     name,
     description: def.description,
     state: 'RUNNING',
+    stateTime: 0,
     step: 0,
     stepName: def.steps[0].name,
     elapsed: 0
@@ -180,7 +224,39 @@ function log(b: BatchRuntime, now: number, text: string): void {
   b.log = [{ t: now, text }, ...b.log].slice(0, 50)
 }
 
-/** Apply a single operator command to the batch; returns a new runtime. */
+/** Validate the configured state sequences before issuing any phase writes. */
+export function phaseError(def: PhaseDef, modules: PlantState['modules']): string | null {
+  if (!def.steps.length) return `Phase ${def.name} requires steps`
+  const runError = sfcStepsError(def.steps, modules)
+  if (runError) return runError
+  for (const state of Object.keys(DONE_STATE) as RecoveryState[]) {
+    const steps = def.recovery?.[state]
+    const error = steps?.length && sfcStepsError(steps, modules)
+    if (error) return `${def.name} ${PHASE_LOGIC[state]}: ${error}`
+  }
+  return null
+}
+
+export function batchCommandError(batch: BatchRuntime, cmd: BatchCommand): string | null {
+  if (cmd === 'CLEAR_FAILURES') return batch.phase?.failure ? null : 'No phase failure to clear'
+  if (!COMMANDS_FOR[batch.status].includes(cmd)) return `${cmd} is unavailable in ${batch.status}`
+  if (cmd === 'RESTART' && batch.phase?.failure) return 'Clear the phase failure before restarting'
+  return null
+}
+
+function enterRecovery(phase: BatchPhaseRuntime, state: RecoveryState, def: PhaseDef): void {
+  phase.state = state
+  phase.stateTime = 0
+  phase.recovery = {
+    name: PHASE_LOGIC[state], area: def.unit, steps: def.recovery?.[state] ?? [],
+    status: 'RUNNING', active: 0, elapsed: 0
+  }
+}
+
+const RECOVERY_COMMAND = {
+  HOLD: 'HOLDING', RESTART: 'RESTARTING', STOP: 'STOPPING', ABORT: 'ABORTING'
+} as const
+
 export function commandBatch(
   prev: BatchRuntime,
   cmd: BatchCommand,
@@ -188,106 +264,131 @@ export function commandBatch(
   phases: Record<string, PhaseDef>,
   resolved?: { procedure: string[]; phases: Record<string, PhaseDef>; version: number }
 ): BatchRuntime {
-  const b: BatchRuntime = { ...prev, log: prev.log, phase: prev.phase ? { ...prev.phase } : null }
-  switch (cmd) {
-    case 'START':
-      if (b.status === 'READY') {
-        b.status = 'RUNNING'
-        b.opIndex = 0
-        b.procedure = resolved ? [...resolved.procedure] : undefined
-        b.phaseDefs = resolved?.phases
-        b.recipeVersion = resolved?.version
-        b.phase = newPhaseRuntime(b.phaseDefs ?? phases, (b.procedure ?? PROCEDURE)[0])
-        log(b, now, `Batch ${b.id} started · recipe ${b.recipe}${resolved ? ` v${resolved.version}` : ''}`)
-      } else if (b.status === 'HELD' && b.phase) {
-        b.status = 'RUNNING'
-        b.phase.state = 'RUNNING'
-        log(b, now, `Resumed from HELD`)
-      }
-      break
-    case 'HOLD':
-      if (b.status === 'RUNNING' && b.phase) {
-        b.status = 'HELD'
-        b.phase.state = 'HELD'
-        log(b, now, `Phase ${b.phase.name} HELD`)
-      }
-      break
-    case 'RESTART':
-      if (b.status === 'HELD' && b.phase) {
-        b.status = 'RUNNING'
-        b.phase.state = 'RUNNING'
-        log(b, now, `Phase ${b.phase.name} RESTARTING`)
-      }
-      break
-    case 'STOP':
-      if ((b.status === 'RUNNING' || b.status === 'HELD') && b.phase) {
-        b.status = 'STOPPED'
-        b.phase.state = 'STOPPED'
-        log(b, now, `Batch STOPPED by operator`)
-      }
-      break
-    case 'ABORT':
-      if (b.status === 'RUNNING' || b.status === 'HELD') {
-        b.status = 'ABORTED'
-        if (b.phase) b.phase.state = 'ABORTED'
-        log(b, now, `Batch ABORTED by operator`)
-      }
-      break
-    case 'RESET':
-      b.status = 'READY'
-      b.opIndex = 0
-      b.phase = null
-      log(b, now, `Batch reset to READY`)
-      break
+  if (batchCommandError(prev, cmd)) return prev
+  const b = { ...prev }
+  if (cmd === 'START') {
+    b.status = 'RUNNING'
+    b.opIndex = 0
+    b.procedure = resolved ? [...resolved.procedure] : undefined
+    b.phaseDefs = resolved && structuredClone(resolved.phases)
+    b.recipeVersion = resolved?.version
+    b.phase = newPhaseRuntime(b.phaseDefs ?? phases, (b.procedure ?? PROCEDURE)[0])
+    log(b, now, `Batch ${b.id} started · recipe ${b.recipe}${resolved ? ' v' + resolved.version : ''}`)
+  } else if (cmd === 'RESET') {
+    b.status = 'READY'
+    b.opIndex = 0
+    b.phase = null
+    delete b.procedure
+    delete b.phaseDefs
+    delete b.recipeVersion
+    log(b, now, 'Batch reset to READY')
+  } else if (b.phase) {
+    b.phase = { ...b.phase }
+    if (cmd === 'CLEAR_FAILURES') {
+      delete b.phase.failure
+      log(b, now, `Phase ${b.phase.name} failures cleared`)
+    } else {
+      b.status = RECOVERY_COMMAND[cmd]
+      enterRecovery(b.phase, b.status, (b.phaseDefs ?? phases)[b.phase.name])
+      log(b, now, `Phase ${b.phase.name} ${b.status}`)
+    }
   }
   return b
 }
 
-/**
- * Advance the batch one scan. Mutates a shallow copy of the modules with phase
- * actions (which the physics step then acts on). Returns the module map to use
- * and the updated batch runtime.
- */
+/** Monitor only the equipment used by active run steps, including parallel branches. */
+function equipmentFailure(phase: BatchPhaseRuntime, def: PhaseDef, modules: PlantState['modules']): string | undefined {
+  const active = phase.activeSteps
+  const steps = active ? def.steps.filter(step => Object.hasOwn(active, step.id)) : [def.steps[phase.step]]
+  for (const step of steps) {
+    const tags = step.actions.map(a => a.tag)
+    if ('tag' in step.transition) tags.push(step.transition.tag)
+    for (const tag of new Set(tags)) {
+      const m = modules[tag]
+      if (!m) return `${tag} is missing`
+      if ('downloaded' in m && m.downloaded === false) return `${tag} is not downloaded`
+      if (m.type === 'MOTOR' || m.type === 'VALVE') {
+        if (m.fault || m.ioInputBad || m.ioOutputBad || m.dcState.startsWith('FAILED')) {
+          return `${tag} device failure (${m.dcState})`
+        }
+      } else if ((m.type === 'PID' || m.type === 'AI') && m.pvBad ||
+        (m.type === 'DI' || m.type === 'DO') && m.ioBad || m.type === 'AO' && m.bad) {
+        return `${tag} has bad signal quality`
+      }
+    }
+  }
+}
+
+/** State sequences use the same scan clock and SFC engine as Control Studio. */
 export function advanceBatch(
   state: PlantState & { batch: BatchRuntime; phases: Record<string, PhaseDef> },
   dt: number,
   now: number
 ): { modules: Record<string, AnyModule>; batch: BatchRuntime } {
-  const b = state.batch
-  if (b.status !== 'RUNNING' || !b.phase) {
-    return { modules: state.modules, batch: b }
+  const { batch: prev, modules } = state
+  if (!prev.phase || !batchBusy(prev.status) || dt <= 0) return { modules, batch: prev }
+
+  const phase = { ...prev.phase, stateTime: prev.phase.stateTime + dt }
+  const batch: BatchRuntime = { ...prev, phase }
+  const defs = prev.phaseDefs ?? state.phases
+  const def = defs[phase.name]
+  const scan = (routine: SfcDef) => {
+    const sfcs = { [routine.name]: routine }
+    const result = advanceSfcs({ ...state, sfcs }, modules, dt)
+    return { modules: result.modules, routine: result.sfcs[routine.name] }
   }
 
-  const phase = { ...b.phase }
-  const phaseDefs = b.phaseDefs ?? state.phases
-  const procedure = b.procedure ?? PROCEDURE
-  const def = phaseDefs[phase.name]
-  const routine: SfcDef = { name: phase.name, area: def.unit, steps: def.steps,
-    status: 'RUNNING', active: phase.step, elapsed: phase.elapsed, actionStates: phase.actionStates }
-  const advanced = advanceSfcs({ ...state, sfcs: { [phase.name]: routine } }, state.modules, dt)
-  const nextRoutine = advanced.sfcs[phase.name]
-  const modules = advanced.modules
-  phase.step = nextRoutine.active
-  phase.stepName = def.steps[phase.step].name
-  phase.elapsed = nextRoutine.elapsed
-  phase.actionStates = nextRoutine.actionStates
-  const nextBatch: BatchRuntime = { ...b, phase, log: b.log }
-
-  if (nextRoutine.status === 'COMPLETE') {
-    // Phase complete → advance to next operation.
-    phase.state = 'COMPLETE'
-    log(nextBatch, now, `Phase ${phase.name} complete`)
-    const nextOp = b.opIndex + 1
-    if (nextOp < procedure.length) {
-      nextBatch.opIndex = nextOp
-      nextBatch.phase = newPhaseRuntime(phaseDefs, procedure[nextOp])
-      log(nextBatch, now, `Phase ${procedure[nextOp]} running`)
-    } else {
-      nextBatch.status = 'COMPLETE'
-      nextBatch.phase = phase
-      log(nextBatch, now, `Batch ${b.id} COMPLETE`)
+  if (phase.state === 'RUNNING' || phase.state === 'RESTARTING') {
+    const failure = equipmentFailure(phase, def, modules)
+    if (failure) {
+      phase.failure = failure
+      enterRecovery(phase, 'HOLDING', def)
+      batch.status = 'HOLDING'
+      log(batch, now, `${phase.name} HOLDING · ${failure}`)
+      return { modules, batch }
     }
   }
 
-  return { modules, batch: nextBatch }
+  if (phase.state === 'HELD') return { modules, batch }
+  if (phase.state !== 'RUNNING') {
+    if (!phase.recovery || !Object.hasOwn(DONE_STATE, phase.state)) return { modules, batch: prev }
+    const result = phase.recovery.steps.length ? scan(phase.recovery) : { modules, routine: undefined }
+    phase.recovery = result.routine
+    if (!phase.recovery || phase.recovery.status === 'COMPLETE') {
+      const target = DONE_STATE[phase.state as RecoveryState]
+      phase.state = batch.status = target
+      phase.stateTime = 0
+      delete phase.recovery
+      if (target === 'RUNNING' && def.restartFromStart) batch.phase = newPhaseRuntime(defs, def.name)
+      log(batch, now, `Phase ${phase.name} ${target}`)
+    }
+    return { modules: result.modules, batch }
+  }
+
+  const { modules: updated, routine } = scan({
+    name: phase.name, area: def.unit, steps: def.steps, status: 'RUNNING',
+    active: phase.step, elapsed: phase.elapsed, actionStates: phase.actionStates,
+    activeSteps: phase.activeSteps, joinArrivals: phase.joinArrivals
+  })
+  phase.step = routine.active
+  phase.stepName = def.steps[routine.active].name
+  phase.elapsed = routine.elapsed
+  phase.actionStates = routine.actionStates
+  phase.activeSteps = routine.activeSteps
+  phase.joinArrivals = routine.joinArrivals
+  if (routine.status === 'COMPLETE') {
+    phase.state = 'COMPLETE'
+    phase.stateTime = 0
+    log(batch, now, `Phase ${phase.name} complete`)
+    const procedure = prev.procedure ?? PROCEDURE
+    if (prev.opIndex + 1 < procedure.length) {
+      batch.opIndex++
+      batch.phase = newPhaseRuntime(defs, procedure[batch.opIndex])
+      log(batch, now, `Phase ${batch.phase.name} running`)
+    } else {
+      batch.status = 'COMPLETE'
+      log(batch, now, `Batch ${batch.id} COMPLETE`)
+    }
+  }
+  return { modules: updated, batch }
 }

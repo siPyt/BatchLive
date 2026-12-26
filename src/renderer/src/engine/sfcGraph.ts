@@ -125,9 +125,11 @@ function normalize(steps: SfcStep[]): SfcStep[] {
 }
 
 /** Drop explicit targets that equal the array successor so ordinary charts stay in their simple stored form. */
-function compact(steps: SfcStep[]): SfcStep[] {
+function compact(steps: SfcStep[], keepTermination: boolean): SfcStep[] {
   return steps.map((s, i) => {
     if (isFork(s)) return s
+    // An explicitly placed Termination has a visible symbol and a distinct destination in Studio.
+    if (keepTermination && s.nextStep === null) return s
     const implicit = steps[i + 1]?.id ?? null
     if ((s.nextStep ?? null) === implicit && !s.alternatives?.length) { const { nextStep: _drop, ...rest } = s; void _drop; return rest as SfcStep }
     if (s.alternatives?.length && s.nextStep === undefined) return { ...s, nextStep: implicit }
@@ -135,8 +137,8 @@ function compact(steps: SfcStep[]): SfcStep[] {
   })
 }
 
-function finish(steps: SfcStep[]): EditResult {
-  const result = compact(steps)
+function finish(steps: SfcStep[], before: SfcStep[], terminate = false): EditResult {
+  const result = compact(steps, terminate || before.at(-1)?.nextStep === null)
   const error = parallelGraphError(result)
   return error ? { error } : { steps: result }
 }
@@ -157,7 +159,7 @@ export function addStepAfter(steps: SfcStep[], afterId: string, name: string): E
   after.nextStep = added.id
   for (const s of work) if (s.joinFrom?.includes(after.id) && oldTarget === s.id) s.joinFrom = s.joinFrom.map((id) => (id === after.id ? added.id : id))
   work.splice(i + 1, 0, added)
-  return finish(work)
+  return finish(work, steps)
 }
 
 /** Remove a step and reconnect everything that led to it to its primary successor. */
@@ -184,7 +186,7 @@ export function deleteStepHealing(steps: SfcStep[], id: string): EditResult {
       return { error: 'The last step of a parallel leg cannot be removed; remove the whole leg or the parallel structure' }
     }
   }
-  return finish(work)
+  return finish(work, steps)
 }
 
 /** Add a selective (alternative) route from a step to an existing step. */
@@ -197,7 +199,7 @@ export function addSelectiveRoute(steps: SfcStep[], fromId: string, toId: string
   if (toId === fromId) return { error: 'A step cannot branch to itself; connect it to a different step' }
   if (from.nextStep === toId || from.alternatives?.some((a) => a.nextStep === toId)) return { error: 'That route already exists' }
   from.alternatives = [...(from.alternatives ?? []), { condition, nextStep: toId }]
-  return finish(work)
+  return finish(work, steps)
 }
 
 export function removeSelectiveRoute(steps: SfcStep[], fromId: string, index: number): EditResult {
@@ -207,7 +209,7 @@ export function removeSelectiveRoute(steps: SfcStep[], fromId: string, index: nu
   if (!from.alternatives?.[index]) return { error: 'That selective route does not exist' }
   from.alternatives = from.alternatives.filter((_, i) => i !== index)
   if (!from.alternatives.length) delete from.alternatives
-  return finish(work)
+  return finish(work, steps)
 }
 
 /** Point a step's primary route at any step (a return/loop or a convergence) or at nothing (terminate). */
@@ -220,7 +222,7 @@ export function setPrimaryRoute(steps: SfcStep[], fromId: string, toId: string |
   if (from.joinFrom?.includes(toId ?? '')) return { error: 'A step cannot lead back into a join it already feeds' }
   if (work.some((s) => s.joinFrom?.length && s.id === toId && !s.joinFrom.includes(fromId))) return { error: 'A join accepts only the steps that end its parallel legs' }
   from.nextStep = toId
-  return finish(work)
+  return finish(work, steps, toId === null && from === work.at(-1))
 }
 
 /** Turn a step into a parallel divergence with `legs` independent one-step legs and a convergence step after them. */
@@ -242,7 +244,7 @@ export function makeParallel(steps: SfcStep[], atId: string, legs = 2): EditResu
   delete fork.nextStep
   for (const s of work) if (oldTarget === s.id && s.joinFrom?.includes(fork.id)) s.joinFrom = s.joinFrom.map((id) => (id === fork.id ? join.id : id))
   work.splice(i + 1, 0, ...legSteps, join)
-  return finish(work)
+  return finish(work, steps)
 }
 
 /** Add one more leg to the parallel divergence that starts at `forkId`. */
@@ -260,7 +262,7 @@ export function addParallelLeg(steps: SfcStep[], forkId: string): EditResult {
   fork.parallelNextSteps = [...(fork.parallelNextSteps ?? []), leg.id]
   join.joinFrom = [...(join.joinFrom ?? []), leg.id]
   work.splice(indexOf(work, join.id), 0, leg)
-  return finish(work)
+  return finish(work, steps)
 }
 
 /** Collapse a parallel structure back to one step: legs and the convergence are removed, the divergence continues. */
@@ -279,5 +281,5 @@ export function removeParallel(steps: SfcStep[], forkId: string): EditResult {
   fork.nextStep = join.nextStep ?? null
   delete fork.parallelNextSteps
   for (const s of work) if (!doomed.has(s.id) && s.joinFrom?.includes(join.id)) s.joinFrom = s.joinFrom.map((id) => (id === join.id ? fork.id : id))
-  return finish(work.filter((s) => !doomed.has(s.id)))
+  return finish(work.filter((s) => !doomed.has(s.id)), steps)
 }

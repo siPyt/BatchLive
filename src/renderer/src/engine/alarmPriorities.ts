@@ -156,19 +156,22 @@ export function applyPriorityPolicy(
   return { alarms, entries }
 }
 
-/** A banner entry stands for one alarm, the highest-ranked one of its module or unit when the priority collapses them. */
+/** Trainer banner ordering keeps new alarms visible over acknowledged higher ranks. */
 export function collapseBanner<T extends ActiveAlarm>(
   alarms: readonly T[], rank: (a: T) => number, unitOf: (a: T) => string | undefined, table: PriorityTable = current
 ): T[] {
   const chosen = new Map<string, T>()
   const out: T[] = []
+  const urgency = (a: T): number => Number(a.active) + 2 * Number(!a.acknowledged)
   for (const a of alarms) {
     const mode = table[priorityClassOf(a)].bannerShows
     const key = mode === 'MODULE' ? `M:${a.moduleTag}` : mode === 'UNIT' ? `U:${unitOf(a) ?? `M:${a.moduleTag}`}` : null
     if (key === null) { out.push(a); continue }
     const best = chosen.get(key)
     if (!best) { chosen.set(key, a); continue }
-    if (rank(a) > rank(best)) chosen.set(key, a)
+    if (urgency(a) > urgency(best) || (urgency(a) === urgency(best) && rank(a) > rank(best))) {
+      chosen.set(key, a)
+    }
   }
   return [...out, ...chosen.values()]
 }

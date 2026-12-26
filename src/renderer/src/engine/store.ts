@@ -93,7 +93,11 @@ import {
   analogBindingError, channelConfigurationError, deviceBindingError, discreteBindingError, doOptionError, findDst, makeTraditionalCard,
   type AnalogBindingPort, type DeviceBindingPort, type DoOutputOption, type TraditionalCardType
 } from './traditionalIo'
-import { advanceBatch, BATCH_UNIT, commandBatch, makeBatch, makeDefaultPhases, PROCEDURE, type BatchRuntime, type BatchCommand, type PhaseDef } from './batch'
+import {
+  advanceBatch, BATCH_UNIT, batchBusy, batchCommandError, commandBatch, makeBatch,
+  makeDefaultPhases, phaseError, PROCEDURE, type BatchRuntime, type BatchCommand,
+  type PhaseDef, type RecoveryState
+} from './batch'
 import { advanceSfcs, resetSfcBooleanActions, sfcStepsError, makeSampleSfc, makeAutoclaveSfc, makeLyoSfc, makeCipSfc, type SfcDef, type SfcStep } from './sfc'
 import { cloneSfcBlocks, reconcileSfcAlarms, sfcBlockConfigurationError, type SfcBlockConfiguration } from './sfcBlocks'
 import { registerAreaResolver, requireUnlockedKey, useSecurity } from './security'
@@ -400,7 +404,8 @@ interface StoreState extends PlantState {
   tick: (dt: number) => void
   batchCommand: (cmd: BatchCommand) => void
   /** Edit a phase's logic (requires Can Configure), mirroring setSfcSteps. */
-  setPhaseSteps: (phaseName: string, steps: SfcStep[]) => void
+  setPhaseSteps: (phaseName: string, steps: SfcStep[], state?: RecoveryState | 'RUNNING',
+    restartFromStart?: boolean) => void
   createModule: (spec: NewModuleSpec) => boolean
   createArea: (name: string) => boolean
   renameArea: (name: string, nextName: string) => boolean
@@ -723,6 +728,13 @@ export const useStore = create<StoreState>((set, get) => ({
     // Journal every alarm transition: newly active alarms and returns-to-normal.
     const nextById = new Map(next.alarms.map((a) => [a.id, a]))
     const newEntries: EventLogEntry[] = [...sfcDiagnostics, ...priorityPolicy.entries]
+    if (batch.log !== s.batch.log) {
+      for (const entry of batch.log) {
+        if (entry === s.batch.log[0]) break
+        newEntries.push({ id: `${batch.id}-phase-${next.time}-${newEntries.length}`,
+          time: next.time, category: 'BATCH', tag: batch.id, user: 'SYSTEM', description: entry.text })
+      }
+    }
     if (s.photoPlant && next.photoPlant) {
       for (const tank of PHOTO_TANKS) {
         const stage = next.photoPlant.tanks[tank.id].sanitation
@@ -1953,7 +1965,7 @@ export const useStore = create<StoreState>((set, get) => ({
     }
     const errors = recipeErrors(recipe, state.phases)
     if (errors.length) return fail(errors.join('; '))
-    const busy = state.batch.status === 'RUNNING' || state.batch.status === 'HELD'
+    const busy = batchBusy(state.batch.status)
     if (busy && state.activeRecipe === recipe.name) return fail('Stop or reset the batch before changing the recipe it is running')
     const existing = state.recipes[recipe.name]
     const saved: Recipe = { ...recipe, procedure: [...recipe.procedure], formula: { ...recipe.formula },
@@ -2010,6 +2022,11 @@ export const useStore = create<StoreState>((set, get) => ({
 
   batchCommand: (cmd) => {
     if (!useSecurity.getState().requireLock('BATCH_OPERATE', 'Batch command')) return
+    const blocked = batchCommandError(get().batch, cmd)
+    if (blocked) {
+      get().logEvent('DIAGNOSTIC', get().batch.id, `Batch command rejected: ${blocked}`)
+      return
+    }
     let resolved: ReturnType<typeof resolveRecipe> | undefined
     if (cmd === 'START') {
       const hierarchyError = batchHierarchyError(BATCH_UNIT, get())
@@ -2031,7 +2048,7 @@ export const useStore = create<StoreState>((set, get) => ({
       const phaseDefs = resolved?.ok ? resolved.resolved.phases : state.batch.phaseDefs ?? state.phases
       for (const name of procedure) {
         const phase = phaseDefs[name]
-        const error = !phase || !phase.steps.length ? `Phase ${name} requires steps` : sfcStepsError(phase.steps, state.modules)
+        const error = phase ? phaseError(phase, state.modules) : `Phase ${name} requires steps`
         if (error) {
           get().logEvent('DIAGNOSTIC', state.batch.id, `Batch command rejected: ${error}`); window.alert(error)
           return
@@ -2042,10 +2059,10 @@ export const useStore = create<StoreState>((set, get) => ({
     get().logEvent('BATCH', get().batch.id, `Batch command: ${cmd}`)
   },
 
-  setPhaseSteps: (phaseName, steps) => {
+  setPhaseSteps: (phaseName, steps, sequence = 'RUNNING', restartFromStart) => {
     if (!useSecurity.getState().requireLock('CAN_CONFIGURE', `Edit Phase ${phaseName}`)) return
     const state = get()
-    if (!state.phases[phaseName] || state.batch.status === 'RUNNING' || state.batch.status === 'HELD') {
+    if (!state.phases[phaseName] || batchBusy(state.batch.status)) {
       const message = !state.phases[phaseName] ? `Phase ${phaseName} does not exist` : 'Reset or stop the batch before editing phase logic'
       get().logEvent('DIAGNOSTIC', phaseName, message); window.alert(message)
       return
@@ -2053,9 +2070,12 @@ export const useStore = create<StoreState>((set, get) => ({
     set((s) => {
       const def = s.phases[phaseName]
       if (!def) return {}
-      return { phases: { ...s.phases, [phaseName]: { ...def, steps } }, rev: s.rev + 1 }
+      const updated = sequence === 'RUNNING' ? { ...def, steps } :
+        { ...def, recovery: { ...def.recovery, [sequence]: steps } }
+      if (restartFromStart !== undefined) updated.restartFromStart = restartFromStart
+      return { phases: { ...s.phases, [phaseName]: updated }, rev: s.rev + 1 }
     })
-    get().logEvent('CONFIGURE', phaseName, 'Phase logic edited')
+    get().logEvent('CONFIGURE', phaseName, `Phase logic edited (${sequence})`)
   },
 
   createArea: (name) => {
