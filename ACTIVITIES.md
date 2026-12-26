@@ -8,19 +8,19 @@ Use this list to walk an operator or engineer through the sandbox. Start with a 
 
 | Activity group | Browser | Test | Review | Partial | Gap | Total |
 |---|---:|---:|---:|---:|---:|---:|
-| [E · Explorer and application windows](#group-e) | 11 | 0 | 3 | 0 | 1 | 15 |
-| [H · Project, hierarchy and library](#group-h) | 1 | 7 | 2 | 2 | 2 | 14 |
-| [C · Control Studio and module engineering](#group-c) | 0 | 11 | 2 | 1 | 3 | 17 |
+| [E · Explorer and application windows](#group-e) | 12 | 0 | 3 | 0 | 0 | 15 |
+| [H · Project, hierarchy and library](#group-h) | 1 | 9 | 3 | 1 | 0 | 14 |
+| [C · Control Studio and module engineering](#group-c) | 0 | 13 | 2 | 2 | 0 | 17 |
 | [S · Sequential function charts and expressions](#group-s) | 1 | 10 | 0 | 1 | 0 | 12 |
-| [B · Recipe Studio, batch operation and recovery](#group-b) | 2 | 6 | 1 | 2 | 3 | 14 |
-| [X · Batch Executive, arbitration, campaigns and batch history](#group-x) | 0 | 0 | 0 | 2 | 8 | 10 |
+| [B · Recipe Studio, batch operation and recovery](#group-b) | 2 | 8 | 4 | 0 | 0 | 14 |
+| [X · Batch Executive, arbitration, campaigns and batch history](#group-x) | 0 | 8 | 2 | 0 | 0 | 10 |
 | [O · Operator station and graphics](#group-o) | 1 | 8 | 3 | 0 | 0 | 12 |
 | [A · Alarms, trends and events](#group-a) | 0 | 5 | 3 | 0 | 0 | 8 |
-| [D · Physical network, I/O and troubleshooting](#group-d) | 0 | 14 | 2 | 1 | 1 | 18 |
-| [P · Administration, project data and audit](#group-p) | 0 | 7 | 2 | 1 | 3 | 13 |
-| **All activities** | **16** | **68** | **18** | **10** | **21** | **133** |
+| [D · Physical network, I/O and troubleshooting](#group-d) | 0 | 15 | 3 | 0 | 0 | 18 |
+| [P · Administration, project data and audit](#group-p) | 2 | 9 | 1 | 1 | 0 | 13 |
+| **All activities** | **19** | **85** | **24** | **5** | **0** | **133** |
 
-The 31 partial or missing workflows are the first candidates for development. The 18 review items need a comparison before classifying them as gaps. [Implementation order and Trainer references](#how-to-bring-the-remaining-activities-into-batchlive) follow the checks.
+Each row reports its strongest available evidence. A browser or test result can cover just part of an activity. Read the last column for remaining checks. [See the source comparison, PDF references and current limitations](FUNCTIONALITY.md).
 
 ## How to read the checks
 
@@ -56,7 +56,7 @@ Trainer uses `components/AppWindows.tsx`, `components/LibraryExplorer.tsx`, `com
 | E12 | Open empty equipment, create a CM or SFC inside it and confirm area and EM are preselected. Reopen the new member from its parent. | Browser |
 | E13 | Use arrow keys to navigate and Enter to open the selected object. Compare keyboard, context menu and double-click targets. | Review · `ExplorerDisplay.tsx` |
 | E14 | Look up a tag from a faceplate and return to the originating graphic. Check that a second tag replaces a previous selection. | Review · `FaceplateHost.tsx` |
-| E15 | Close a dirty editor, resolve Save, Discard or Cancel, and retain the draft on Cancel. Trainer uses `StudioSaveReminder.tsx`. | Gap |
+| E15 | Close a dirty editor, resolve Save, Discard or Cancel, and retain the draft on Cancel. Trainer uses `StudioSaveReminder.tsx`. | Browser · class edit, undo, redo, Cancel, Save, reopen and Discard. The close prompt covers CM, EM and phase class drafts. |
 
 <a id="group-h"></a>
 
@@ -75,11 +75,11 @@ Trainer separates class definitions, instances and controller assignments in `en
 | H07 | Create analog, discrete, motor, valve and logic modules. Validate tag conflicts, range, units and descriptors. | Review · `NewModuleForm`, `plant.ts` |
 | H08 | Create the supported PID loop and interlocked motor templates. Inspect their owned blocks and default connections. | Test · fic102-template, motor-template |
 | H09 | Define named sets, edit labels and values, then download changed setup. Check saved and active values independently. | Test · named-sets |
-| H10 | Organize library categories and create, copy, rename or delete user-defined classes. Check references before deletion. | Gap |
-| H11 | Instantiate a class and override permitted parameters. Compare inherited values, override retention and propagation after class edits. | Gap |
-| H12 | Bind module blocks to instances. Drill into the bound block and find all references to it. | Partial · basic EM membership and drill-down work. Class binding and reference search remain. |
+| H10 | Organize library categories and create, copy, rename or delete user-defined classes. Check references before deletion. | Test · batch-engineering covers CM class copy, delete and reference checks. Also exercised category creation and EM editing in Chrome. |
+| H11 | Instantiate a class and override permitted parameters. Compare inherited values, override retention and propagation after class edits. | Test · batch-engineering covers assignment, download, an inherited limit and an instance override that survives a class edit. |
+| H12 | Bind module blocks to instances. Drill into the bound block and find all references to it. | Review · ModuleInstanceRows and bindBlock expose binding. Private EM creation is tested. Check shared and variant blocks. |
 | H13 | From Explorer open a specific controller and a saved recipe. Verify the controller header receives focus and browsing another recipe leaves the next batch selection unchanged. | Browser |
-| H14 | Use cut, copy, paste and rename on supported engineering objects. Validate dependent references and destination permissions before applying changes. | Partial · area rename exists. General object clipboard operations remain. |
+| H14 | Use cut, copy, paste and rename on supported engineering objects. Validate dependent references and destination permissions before applying changes. | Partial · CM Copy As, rename, EM and phase duplication and input parameter clipboard are available. General cross-object cut and paste is incomplete. |
 
 <a id="group-c"></a>
 
@@ -101,10 +101,10 @@ Use Trainer `displays/ControlStudioDisplay.tsx`, `DeviceStudio.tsx`, `components
 | C10 | Edit a managed module offline. Save or reload the draft, assign it, verify, cancel or confirm download, and compare with online values. | Test · device-lifecycle, download-status, engineering-creation-ui |
 | C11 | Change live tuning, compare with saved tuning and choose which values to upload or download. Confirm unrelated parameters survive. | Test · fic102-template, control-strategy |
 | C12 | Check pending download and last good status after an invalid transfer. Confirm the running definition remains intact. | Test · download-status, device-lifecycle |
-| C13 | Create linked composite block definitions, expose interface parameters and reuse instances. | Partial · owned motor blocks exist. General composite authoring remains. |
-| C14 | Use block clipboard, diagram annotations and undo or redo across an editing session. | Gap |
-| C15 | Edit a state-driven EM's Items and State Parameters grids. Validate state ordering, write paths and readback on each child. | Gap · Trainer `EmStudio.tsx` and `emStore.ts` |
-| C16 | Define command-driven EM sequences, assign, download and issue commands online. Check command, feedback, busy and failure states. | Gap · the current EM shows live membership only. |
+| C13 | Create linked composite block definitions, expose interface parameters and reuse instances. | Partial · linked TIMER_SEC and built-in composites are available. Arbitrary reusable composite authoring remains open. |
+| C14 | Use block clipboard, diagram annotations and undo or redo across an editing session. | Partial · CM class text boxes, input parameter clipboard and class draft history. Clipboard support for arbitrary function blocks and chart steps remains open. |
+| C15 | Edit a state-driven EM's Items and State Parameters grids. Validate state ordering, write paths and readback on each child. | Test · batch-engineering verifies state sequence numbers, CAS before BULK, re-drive, readback and idle -1. |
+| C16 | Define command-driven EM sequences, assign, download and issue commands online. Check command, feedback, busy and failure states. | Test · batch-engineering covers a command-driven EM instance, child devices, command queue and restart. Check custom command sequence failure handling separately. |
 | C17 | Capture a simulated PID tuning test, analyze the loop response and review suggested tuning before applying any changes. | Test · fic102-template |
 
 <a id="group-s"></a>
@@ -126,7 +126,7 @@ Trainer separates the chart model (`engine/sfc.ts`, `sfcGraph.ts`), expression v
 | S09 | Configure a confirmation and timeout. Observe pending, satisfied and failed actions, then retry after correcting the cause. | Test · sfc-confirm |
 | S10 | Invoke nested logic, show a message and inspect block alarms. Check the affected step in the running chart. | Test · sfc-nested, sfc-message, sfc-block-alarm |
 | S11 | Save a draft, verify and download it, then compare online values with offline changes. Check run, hold and reset eligibility. | Test · sfc-lifecycle, sfc-confirm |
-| S12 | Use the same path browser and expression feedback in standalone charts, phase actions and EM sequences. | Partial · chart paths exist. Trainer's unit alias browser and EM context remain. |
+| S12 | Use the same path browser and expression feedback in standalone charts, phase actions and EM sequences. | Partial · Phase Studio and EM Studio resolve child paths. The standalone chart editor has a separate expression browser. |
 
 <a id="group-b"></a>
 
@@ -145,30 +145,30 @@ Trainer uses `engine/recipes.ts`, `batchConfig.ts`, `phaseGraph.ts`, `phaseExpr.
 | B07 | Inject a simulated device or signal failure on a directly referenced run step. Check Holding, Held and the latched cause. Clear and restart with the cause present, then with it removed. | Test · sandbox-behavior |
 | B08 | Stop or abort during recovery. Verify configured exit actions, terminal status and Reset eligibility. Empty recovery sequences finish on the next scan. | Test · sandbox-behavior |
 | B09 | Follow charge, heat, react and discharge to completion. Compare phase progress, event timestamps, current outputs and final batch status. | Review · `BatchDisplay.tsx`, `batch.ts` |
-| B10 | Create reusable phase and unit classes. Define unit aliases, recipe inputs, reports and equipment requirements, then resolve them on two different units. | Gap · `batchStore.ts` |
-| B11 | Assign and download a unit and its phase instances. Confirm pending changes, controller assignment and upload conflicts. | Gap · `batchStore.ts` |
-| B12 | Load, acquire, manually command, release and unload a unit phase independently of an active recipe. Reject a competing owner. | Gap · `BatchFaceplates.tsx`, `executive.ts` |
-| B13 | Build a phase failure monitor with condition, first-out and calculation blocks. Check inhibited causes, first failure index and messages. | Partial · direct equipment failure detection exists. Configurable failure diagrams remain. |
-| B14 | Use linked timer composites, confirmation counts and selective restart branches with explicit step selection. | Partial · recovery sequences and chart timers exist. Trainer's composite phase runtime remains. |
+| B10 | Create reusable phase and unit classes. Define unit aliases, recipe inputs, reports and equipment requirements, then resolve them on two different units. | Review · BatchExplorer, BatchDialogs, PhaseStudio. A new unit with a new phase runs in the test fixture. Check alias and report propagation across two units. |
+| B11 | Assign and download a unit and its phase instances. Confirm pending changes, controller assignment and upload conflicts. | Test · batch-engineering assigns and downloads a unit with a controller phase and contained modules. Review upload conflicts separately. |
+| B12 | Load, acquire, manually command, release and unload a unit phase independently of an active recipe. Reject a competing owner. | Test · batch-engineering checks duplicate load, external versus batch ownership, start, reset and unload. |
+| B13 | Build a phase failure monitor with condition, first-out and calculation blocks. Check inhibited causes, first failure index and messages. | Review · PhaseFbd and phaseBlocks provide CND, BFI and CALC. Compare failure ordering and inhibit behavior on a user-authored monitor. |
+| B14 | Use linked timer composites, confirmation counts and selective restart branches with explicit step selection. | Review · phaseBlocks, phaseGraph and phaseConfirm support composite timing and selective restart. Exercise the complete path in a live sandbox project. |
 
 <a id="group-x"></a>
 
 ## X · Batch Executive, arbitration, campaigns and batch history
 
-Follow Trainer `engine/executive.ts`, `arbitration.ts`, `campaignManager.ts` and `batchHistorian.ts`. Compare `displays/RecipeStudioDisplay.tsx`, `BatchManagerDisplay.tsx`, `BoiDisplay.tsx`, `CampaignDisplay.tsx` and `HistorianDisplays.tsx`. These activities depend on stable instance identity and persisted batch IDs. The current sandbox runs one local recipe at a time.
+Follow Trainer `engine/executive.ts`, `arbitration.ts`, `campaignManager.ts` and `batchHistorian.ts`. Compare `displays/RecipeStudioDisplay.tsx`, `BatchManagerDisplay.tsx`, `BoiDisplay.tsx`, `CampaignDisplay.tsx` and `HistorianDisplays.tsx`. These activities depend on stable instance identity and persisted batch IDs. BatchLive keeps its local reactor and offers separate Recipe Studio, Batch Executive and operator displays for multi-batch projects.
 
 | ID | Activity and expected result | Evidence |
 |---|---|---|
-| X01 | Configure the simulated executive, its assigned areas and clients. Check per-client command availability and confirmation settings. | Gap |
-| X02 | Build procedure, unit procedure, operation and phase levels. Link formula values, transitions, branches and repeated phase instances. | Partial · one ordered procedure and its formula exist. Nested recipes remain. |
-| X03 | Assign, verify and download a versioned recipe. Refuse a run when a required definition or unit binding is missing. | Partial · local recipe validation exists. Executive deployment remains. |
-| X04 | Add a unique batch ID, load its formula, bind a unit and queue it. Select, start, monitor and remove batches independently. | Gap |
-| X05 | Answer prompts, record comments and inspect the responsible user and time in the batch journal. | Gap |
-| X06 | Request a shared resource from two units. Check capacity, waiting, acquisition, release and abort cleanup. | Gap |
-| X07 | Create a campaign, edit its batch list, release and start batches manually or automatically. Terminate it and reconcile executive status. | Gap |
-| X08 | Configure historian inputs and output destinations. Ingest batch events and process data without duplicate entries after restart. | Gap |
-| X09 | Open completed batch history, compare two runs and align trends and event comments with phase boundaries. | Gap |
-| X10 | Create archives, select a time range, configure retention and locate archived records. | Gap |
+| X01 | Configure the simulated executive, its assigned areas and clients. Check per-client command availability and confirmation settings. | Test · batch-engineering covers area assignment, service startup and query, warm and cold restarts. Verify every client policy separately. |
+| X02 | Build procedure, unit procedure, operation and phase levels. Link formula values, transitions, branches and repeated phase instances. | Review · RecipeStudioDisplay and executive implement the hierarchy. Automated execution covers a single operation. Validate parallel recipes and binding. |
+| X03 | Assign, verify and download a versioned recipe. Refuse a run when a required definition or unit binding is missing. | Test · batch-engineering covers assignment, equipment and recipe download, execution and approval state. Review negative cases for complex recipes. |
+| X04 | Add a unique batch ID, load its formula, bind a unit and queue it. Select, start, monitor and remove batches independently. | Test · batch-engineering checks unique IDs, start, hold, restart, abort and removal. |
+| X05 | Answer prompts, record comments and inspect the responsible user and time in the batch journal. | Review · BoiDisplay, ExecutiveUi and executive. Compare unanswered prompts and comment attribution for each client. |
+| X06 | Request a shared resource from two units. Check capacity, waiting, acquisition, release and abort cleanup. | Test · batch-engineering checks contention and release at the shared resource limit. Review arbitration during concurrent batch aborts. |
+| X07 | Create a campaign, edit its batch list, release and start batches manually or automatically. Terminate it and reconcile executive status. | Test · batch-engineering runs two lots with one active batch. Review editing and termination during execution. |
+| X08 | Configure historian inputs and output destinations. Ingest batch events and process data without duplicate entries after restart. | Test · batch-engineering checks disabled connection, input and output setup, download and completed history. Check duplicate events after restarting. |
+| X09 | Open completed batch history, compare two runs and align trends and event comments with phase boundaries. | Test · batch-engineering compares two batch histories and adds a comment. Review trend alignment in the viewer. |
+| X10 | Create archives, select a time range, configure retention and locate archived records. | Test · batch-engineering creates an archive, rejects an active entry and archives after removal. Review retention and filters separately. |
 
 <a id="group-o"></a>
 
@@ -224,8 +224,8 @@ Follow Trainer `displays/PhysicalNetworkDisplay.tsx`, `TraditionalIoPanel.tsx`, 
 | D06 | Auto-sense I/O, simulate a missing CHARM, reinsert it and check data quality and recovery at the affected point. | Review · `PhysicalNetworkDisplay.tsx`, `hardware.ts` |
 | D07 | Add a serial card, configure ports and devices, define Modbus datasets and test address, direction and encoding checks. | Test · serial-modbus |
 | D08 | Configure H1 slot placement, ports, devices, block capacity and macrocycle. Check conflict and overload diagnostics. | Test · fieldbus-h1 |
-| D09 | Trace a fieldbus device through address assignment, block links, scheduling, download, diagnostics and simulated replacement. | Partial · compare remaining device operations with `fieldbusActions.ts` and `fieldbusRig.ts`. |
-| D10 | Resolve virtual I/O module datasets and PLC tag references in a local mock database. Inspect mapping errors and stale values. | Gap · derive generic behavior from Trainer's VIM interface, excluding practice data. |
+| D09 | Trace a fieldbus device through address assignment, block links, scheduling, download, diagnostics and simulated replacement. | Review · Explorer now includes FieldbusUi and SerialExplorerUi with card, port, device, dataset, schedule and diagnostic dialogs. |
+| D10 | Resolve virtual I/O module datasets and PLC tag references in a local mock database. Inspect mapping errors and stale values. | Test · batch-engineering maps a local PLC tag to a register and verifies download, stale quality, bounds and removal in an AI instance. This covers simulated inputs only. |
 | D11 | Verify and transfer managed modules at controller scope. Compare full download, last good resend and restart memory updates. | Test · cold-restart, control-strategy, download-status |
 | D12 | Fail the simulated controller or remove power, restore it and check retained configuration, alarms and recovery after cold restart. | Test · cold-restart, controller-leds |
 | D13 | Stop updates from a remote host. Observe stale data, mode shedding and recovery following a valid host write. | Test · remote-host |
@@ -251,13 +251,15 @@ Use Trainer `displays/UserManagerDisplay.tsx`, `SystemPreferencesDisplay.tsx`, `
 | P06 | Configure a signature policy. Stage a write and test cancellation, invalid credentials, verification and successful application, including SFC changes. | Test · electronic-signatures, electronic-signatures-sfc |
 | P07 | Change optional system features, check active database clients and restart the simulated server. Confirm pending settings become active only after restart. | Test · system-preferences |
 | P08 | Export and import the physical network, control strategies, named sets and operator pictures in a fresh project. Check associations and rejected data. | Test · project-export |
-| P09 | Save, close and reopen the sandbox. Check which edits, runtime states and picture links survive each storage and project boundary. | Review · `projectExport.ts`, `pictureStore.ts` |
-| P10 | Compare versions, check out and check in objects, undo checkout and restore a prior revision. Preserve the working copy on conflicts. | Gap |
-| P11 | Label a baseline, save a snapshot, review differences, collect approvals and retrieve the history report. | Gap |
-| P12 | Launch the desktop app without a network connection. Separately build the static renderer for Vercel and check that opening the web app requires no Trainer resources. | Partial · desktop build and isolated browser checks passed. Installed desktop restart remains to check. |
-| P13 | Recover the workspace after a simulated interrupted save, unexpected exit or frozen scan. Detect stale state and offer a safe choice of recovery points. | Gap · compare `health.ts` and `durableStorage.ts`. |
+| P09 | Save, close and reopen the sandbox. Check which edits, runtime states and picture links survive each storage and project boundary. | Browser · save in IndexedDB, start a blank project, reload, restore and reopen the custom class in Studio. batch-engineering also checks pending signatures and paused recovery. |
+| P10 | Compare versions, check out and check in objects, undo checkout and restore a prior revision. Preserve the working copy on conflicts. | Test · batch-engineering verifies reconnect, checkout, check-in and undo checkout. Review rollback conflicts. |
+| P11 | Label a baseline, save a snapshot, review differences, collect approvals and retrieve the history report. | Test · batch-engineering verifies label, snapshot, authorization and approval. Check report and recovery outcomes separately. |
+| P12 | Launch the desktop app without a network connection. Separately build the static renderer for Vercel and check that opening the web app requires no Trainer resources. | Browser · built web and Electron. A hidden Electron smoke test loaded Explorer from disk with HTTP and HTTPS blocked. |
+| P13 | Recover the workspace after a simulated interrupted save, unexpected exit or frozen scan. Detect stale state and offer a safe choice of recovery points. | Partial · explicit current and previous saves use one IndexedDB transaction. Browser recovery from the previous copy passed. No automatic frozen-scan or crash detection. |
 
 ## Repeat the navigation check
+
+[Open either lyophilizer in Control Studio](FUNCTIONALITY.md#opening-a-lyophilizer) to inspect its four live module blocks, open its linked cycle, or drill into an individual control loop.
 
 1. Open a fresh sample project. In Explorer use Find for `EM-FEED-SUPPLY`. Select it, compare the Contents pane and tree, and double-click it.
 2. Select `P-101` in the equipment view. Choose Alarm View, Drill Down, then Back Out. The equipment view should highlight `P-101`. Double-click `FIC-101` and choose Properties. Explorer should select `FIC-101`.
@@ -268,18 +270,6 @@ Use Trainer `displays/UserManagerDisplay.tsx`, `SystemPreferencesDisplay.tsx`, `
 
 On 2026-12-26 the Chrome sweep double-clicked **15 equipment modules, 186 control modules and 8 SFCs** in the built sample site. Each opened its own named editor. The sweep compared every EM's visible member tags against the Explorer tree and required every CM to render its logic page. It did not manipulate each device or prove the logic of every module. The additional creation and recovery checks used an isolated browser profile. Existing saved projects can have different assignments.
 
-## How to bring the remaining activities into BatchLive
+## Remaining work
 
-The sequence below is a proposed implementation order. Keep the Trainer checkout read-only. For each change capture a normal case, a denied or invalid action, and the result after closing and reopening the editor. Use fresh sandbox tags and compare the operator-visible result with Trainer.
-
-| Order | Study this behavior in Trainer | Implement and verify in BatchLive |
-|---|---|---|
-| 1 · Preserve edits | `StudioSaveReminder.tsx` and the draft, save and discard actions in `libraryStore.ts` | Add dirty-close handling to the window close and project change paths. A cancelled close must preserve focus and the draft. |
-| 2 · Class and instance model | `classLibrary.ts` resolves instances and validates wires. `libraryStore.ts` creates classes, tracks overrides and calculates download status. | Add optional definitions and instance references alongside existing site modules. Round-trip two instances and an override without changing standalone modules. |
-| 3 · EM behavior | `EmExplorer.tsx`, `EmStudio.tsx` and `emStore.ts` handle binding, state writes, command sequences, deployment and runtime scans. | Extend the working EM view with editable definitions and separate deployed state. Execute only configured bindings and show a failed confirmation on the responsible member. |
-| 4 · Unit and phase behavior | `batchStore.ts` resolves aliases and equipment ownership. `batchConfig.ts` advances phases. `phaseBlocks.ts` and `phaseGraph.ts` evaluate monitored failures and branches. | Replace hard-coded reactor assumptions with opt-in unit bindings. Execute the same definition on two local units. Test contention, failure and both restart paths. |
-| 5 · Recipe execution | `executive.ts` verifies recipes, binds units, authorizes commands and records prompts. `arbitration.ts` tracks requests and owners. | Add versioned deployments, explicit batch IDs, phase ownership and queues. Test competing batches, interrupted ownership and release on abort. |
-| 6 · Campaign and history | `campaignManager.ts` controls release. `batchHistorian.ts` ingests events and compares batches. | Tie every prompt, event, transition and trend to a batch ID. Reopen the project and retrieve two runs without duplicate events. |
-| 7 · Configuration history | `versionControl.ts` provides checkout, history, comparison, snapshot and rollback functions. | Record revisions separately from the runtime journal. Validate permissions and restore one configuration without touching an active run. |
-
-External controllers, native DeltaV services, licensed add-ons and live network discovery are outside this offline sandbox. Keep unimplemented actions visibly unavailable. Trainer course text, screenshots, templates tied to a course plant, progress storage and grading are outside this checklist.
+See the [comparison and verification notes](FUNCTIONALITY.md) and [reference inventory](docs/activity-comparison.tsv). Test the remaining review and partial rows with fresh sandbox tags. Include an invalid action, reopen the editor, and check the downloaded behavior. Keep examples and learner records separate from project data.

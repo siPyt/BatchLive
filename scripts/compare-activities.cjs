@@ -42,7 +42,7 @@ function scan(base) {
         const caption = names.map(a => attrs.find(p => propName(p) === a)).find(Boolean)
         const child = ts.isJsxOpeningElement(n) ? n.parent.children.find(ts.isJsxText)?.text.trim() : ''
         const identity = caption?.initializer?.getText() || child || ''
-        const disabled = attrs.find(p => /^(disabled|unavailable|aria-disabled)$/.test(propName(p)))
+        const disabled = attrs.find(p => /^(disabled|off|unavailable|aria-disabled)$/.test(propName(p)))
         const flag = disabled ? (/^({true})?$/.test(disabled.initializer?.getText() || '') || ts.isStringLiteral(disabled.initializer) ? 'static' : 'conditional') : ''
         const kind = /dialog|modal/i.test(tag) ? 'dialog' : /menu/i.test(tag) ? 'menu' :
           /ribbon|tool|^btn$/i.test(tag) ? 'toolbar' : /button/i.test(tag) ? 'button' : 'input'
@@ -106,7 +106,7 @@ for (const r of rows) {
   totals[group][status] = (totals[group][status] || 0) + 1
   // Do not copy lessons, labels, code or data values into the inventory.
   output.push([group, r.file, r.line, r.kind, /^[A-Za-z0-9_$.]+$/.test(r.name) ? r.name : 'dynamic',
-    r.event, r.disabled, status, r.match?.line ?? ''].join('\t'))
+    r.event, r.disabled, status, r.match?.line ?? '-'].join('\t'))
 }
 fs.mkdirSync('docs', { recursive: true })
 fs.writeFileSync('docs/activity-comparison.tsv', output.join('\n') + '\n')

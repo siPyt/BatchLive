@@ -1,5 +1,7 @@
 # BatchLive (BL)
 
+[Open an equipment module and its live cycle in Control Studio](FUNCTIONALITY.md#opening-a-lyophilizer) · [Activity checklist](ACTIVITIES.md) · [Verification and limits](FUNCTIONALITY.md)
+
 An offline **operator HMI sandbox** that recreates the look and feel of an Emerson **DeltaV Live** station — process graphics, control-module faceplates, an alarm banner/summary, live trends, and a running process-simulation engine — so you can safely experiment, train, and prototype operator workflows.
 
 > BatchLive is an independent educational simulator. It is **not** affiliated with or endorsed by Emerson, and ships no DeltaV software.
